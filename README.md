@@ -1,5 +1,7 @@
 # Blocksmith
 
+**Live app:** https://homekidchud.github.io/blocksmith/
+
 Make a game with your AI. Sign in, paste an API key from your AI platform, describe the
 game you want, and Blocksmith builds the sprites and the blocks for you. Press play in the
 browser, then export a real Scratch `.sb3` file that opens in Scratch 3, Scratch Desktop or
