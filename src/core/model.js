@@ -1,0 +1,365 @@
+// Block definitions and the project model.
+// One source of truth for the editor, the runtime and the Scratch exporter.
+
+export const CATEGORIES = [
+  { id: 'motion', name: 'Motion', color: '#4c97ff' },
+  { id: 'looks', name: 'Looks', color: '#9966ff' },
+  { id: 'events', name: 'Events', color: '#ffbf00' },
+  { id: 'control', name: 'Control', color: '#ffab19' },
+  { id: 'sensing', name: 'Sensing', color: '#5cb1d6' },
+  { id: 'operators', name: 'Operators', color: '#59c059' },
+  { id: 'variables', name: 'Variables', color: '#ff8c1a' },
+];
+
+export const KEY_OPTIONS = [
+  'space', 'up arrow', 'down arrow', 'right arrow', 'left arrow',
+  'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm',
+  'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
+  'any',
+];
+
+const MENU_KEYS = { source: 'keys', default: 'space' };
+
+// shape: hat | stack | cap | c | reporter | boolean
+// inputs: { KEY: { type, default, primitive, source } }
+export const BLOCK_DEFS = {
+  // ---------------------------------------------------------------- events
+  event_whenflagclicked: {
+    cat: 'events', shape: 'hat', text: 'when 🏳 clicked',
+  },
+  event_whenkeypressed: {
+    cat: 'events', shape: 'hat', text: 'when {KEY} key pressed',
+    inputs: { KEY: { type: 'dropdown', ...MENU_KEYS } },
+  },
+  event_whenthisspriteclicked: {
+    cat: 'events', shape: 'hat', text: 'when this sprite clicked',
+  },
+
+  // ---------------------------------------------------------------- motion
+  motion_movesteps: {
+    cat: 'motion', shape: 'stack', text: 'move {STEPS} steps',
+    inputs: { STEPS: { type: 'number', default: 10, primitive: 4 } },
+  },
+  motion_turnright: {
+    cat: 'motion', shape: 'stack', text: 'turn ↻ {DEGREES} degrees',
+    inputs: { DEGREES: { type: 'number', default: 15, primitive: 8 } },
+  },
+  motion_turnleft: {
+    cat: 'motion', shape: 'stack', text: 'turn ↺ {DEGREES} degrees',
+    inputs: { DEGREES: { type: 'number', default: 15, primitive: 8 } },
+  },
+  motion_gotoxy: {
+    cat: 'motion', shape: 'stack', text: 'go to x: {X} y: {Y}',
+    inputs: {
+      X: { type: 'number', default: 0, primitive: 4 },
+      Y: { type: 'number', default: 0, primitive: 4 },
+    },
+  },
+  motion_setx: {
+    cat: 'motion', shape: 'stack', text: 'set x to {X}',
+    inputs: { X: { type: 'number', default: 0, primitive: 4 } },
+  },
+  motion_sety: {
+    cat: 'motion', shape: 'stack', text: 'set y to {Y}',
+    inputs: { Y: { type: 'number', default: 0, primitive: 4 } },
+  },
+  motion_changexby: {
+    cat: 'motion', shape: 'stack', text: 'change x by {DX}',
+    inputs: { DX: { type: 'number', default: 10, primitive: 4 } },
+  },
+  motion_changeyby: {
+    cat: 'motion', shape: 'stack', text: 'change y by {DY}',
+    inputs: { DY: { type: 'number', default: 10, primitive: 4 } },
+  },
+  motion_pointindirection: {
+    cat: 'motion', shape: 'stack', text: 'point in direction {DIRECTION}',
+    inputs: { DIRECTION: { type: 'number', default: 90, primitive: 8 } },
+  },
+  motion_ifonedgebounce: {
+    cat: 'motion', shape: 'stack', text: 'if on edge, bounce',
+  },
+  motion_xposition: { cat: 'motion', shape: 'reporter', text: 'x position' },
+  motion_yposition: { cat: 'motion', shape: 'reporter', text: 'y position' },
+
+  // ---------------------------------------------------------------- looks
+  looks_say: {
+    cat: 'looks', shape: 'stack', text: 'say {MESSAGE}',
+    inputs: { MESSAGE: { type: 'text', default: 'Hello!', primitive: 10 } },
+  },
+  looks_sayforsecs: {
+    cat: 'looks', shape: 'stack', text: 'say {MESSAGE} for {SECS} seconds',
+    inputs: {
+      MESSAGE: { type: 'text', default: 'Hello!', primitive: 10 },
+      SECS: { type: 'number', default: 2, primitive: 4 },
+    },
+  },
+  looks_switchcostumeto: {
+    cat: 'looks', shape: 'stack', text: 'switch costume to {COSTUME}',
+    inputs: { COSTUME: { type: 'dropdown', source: 'costumes', default: 'costume1' } },
+  },
+  looks_nextcostume: {
+    cat: 'looks', shape: 'stack', text: 'next costume',
+  },
+  looks_show: { cat: 'looks', shape: 'stack', text: 'show' },
+  looks_hide: { cat: 'looks', shape: 'stack', text: 'hide' },
+  looks_setsizeto: {
+    cat: 'looks', shape: 'stack', text: 'set size to {SIZE} %',
+    inputs: { SIZE: { type: 'number', default: 100, primitive: 4 } },
+  },
+  looks_changesizeby: {
+    cat: 'looks', shape: 'stack', text: 'change size by {SIZE}',
+    inputs: { SIZE: { type: 'number', default: 10, primitive: 4 } },
+  },
+
+  // ---------------------------------------------------------------- control
+  control_wait: {
+    cat: 'control', shape: 'stack', text: 'wait {DURATION} seconds',
+    inputs: { DURATION: { type: 'number', default: 1, primitive: 5 } },
+  },
+  control_repeat: {
+    cat: 'control', shape: 'c', text: 'repeat {TIMES}',
+    inputs: { TIMES: { type: 'number', default: 10, primitive: 6 } },
+    subs: ['SUBSTACK'],
+  },
+  control_forever: {
+    cat: 'control', shape: 'cap', text: 'forever', subs: ['SUBSTACK'],
+  },
+  control_if: {
+    cat: 'control', shape: 'c', text: 'if {CONDITION} then',
+    inputs: { CONDITION: { type: 'boolean' } },
+    subs: ['SUBSTACK'],
+  },
+  control_if_else: {
+    cat: 'control', shape: 'c', text: 'if {CONDITION} then',
+    inputs: { CONDITION: { type: 'boolean' } },
+    subs: ['SUBSTACK', 'SUBSTACK2'],
+    elseLabel: 'else',
+  },
+
+  // ---------------------------------------------------------------- sensing
+  sensing_keypressed: {
+    cat: 'sensing', shape: 'boolean', text: 'key {KEY} pressed?',
+    inputs: { KEY: { type: 'dropdown', ...MENU_KEYS } },
+  },
+  sensing_touchingobject: {
+    cat: 'sensing', shape: 'boolean', text: 'touching {TARGET} ?',
+    inputs: { TARGET: { type: 'dropdown', source: 'touching', default: 'mouse-pointer' } },
+  },
+  sensing_mousex: { cat: 'sensing', shape: 'reporter', text: 'mouse x' },
+  sensing_mousey: { cat: 'sensing', shape: 'reporter', text: 'mouse y' },
+
+  // -------------------------------------------------------------- operators
+  operator_add: {
+    cat: 'operators', shape: 'reporter', text: '{NUM1} + {NUM2}', inline: true,
+    inputs: {
+      NUM1: { type: 'number', default: '', primitive: 4 },
+      NUM2: { type: 'number', default: '', primitive: 4 },
+    },
+  },
+  operator_subtract: {
+    cat: 'operators', shape: 'reporter', text: '{NUM1} − {NUM2}', inline: true,
+    inputs: {
+      NUM1: { type: 'number', default: '', primitive: 4 },
+      NUM2: { type: 'number', default: '', primitive: 4 },
+    },
+  },
+  operator_multiply: {
+    cat: 'operators', shape: 'reporter', text: '{NUM1} × {NUM2}', inline: true,
+    inputs: {
+      NUM1: { type: 'number', default: '', primitive: 4 },
+      NUM2: { type: 'number', default: '', primitive: 4 },
+    },
+  },
+  operator_divide: {
+    cat: 'operators', shape: 'reporter', text: '{NUM1} ÷ {NUM2}', inline: true,
+    inputs: {
+      NUM1: { type: 'number', default: '', primitive: 4 },
+      NUM2: { type: 'number', default: '', primitive: 4 },
+    },
+  },
+  operator_random: {
+    cat: 'operators', shape: 'reporter', text: 'pick random {FROM} to {TO}', inline: true,
+    inputs: {
+      FROM: { type: 'number', default: 1, primitive: 4 },
+      TO: { type: 'number', default: 10, primitive: 4 },
+    },
+  },
+  operator_lt: {
+    cat: 'operators', shape: 'boolean', text: '{OPERAND1} < {OPERAND2}', inline: true,
+    inputs: {
+      OPERAND1: { type: 'text', default: '', primitive: 10 },
+      OPERAND2: { type: 'text', default: '', primitive: 10 },
+    },
+  },
+  operator_gt: {
+    cat: 'operators', shape: 'boolean', text: '{OPERAND1} > {OPERAND2}', inline: true,
+    inputs: {
+      OPERAND1: { type: 'text', default: '', primitive: 10 },
+      OPERAND2: { type: 'text', default: '', primitive: 10 },
+    },
+  },
+  operator_equals: {
+    cat: 'operators', shape: 'boolean', text: '{OPERAND1} = {OPERAND2}', inline: true,
+    inputs: {
+      OPERAND1: { type: 'text', default: '', primitive: 10 },
+      OPERAND2: { type: 'text', default: '', primitive: 10 },
+    },
+  },
+  operator_and: {
+    cat: 'operators', shape: 'boolean', text: '{OPERAND1} and {OPERAND2}', inline: true,
+    inputs: { OPERAND1: { type: 'boolean' }, OPERAND2: { type: 'boolean' } },
+  },
+  operator_or: {
+    cat: 'operators', shape: 'boolean', text: '{OPERAND1} or {OPERAND2}', inline: true,
+    inputs: { OPERAND1: { type: 'boolean' }, OPERAND2: { type: 'boolean' } },
+  },
+  operator_not: {
+    cat: 'operators', shape: 'boolean', text: 'not {OPERAND}', inline: true,
+    inputs: { OPERAND: { type: 'boolean' } },
+  },
+
+  // -------------------------------------------------------------- variables
+  data_setvariableto: {
+    cat: 'variables', shape: 'stack', text: 'set {VARIABLE} to {VALUE}',
+    inputs: {
+      VARIABLE: { type: 'dropdown', source: 'variables', default: 'score' },
+      VALUE: { type: 'text', default: '0', primitive: 10 },
+    },
+  },
+  data_changevariableby: {
+    cat: 'variables', shape: 'stack', text: 'change {VARIABLE} by {VALUE}',
+    inputs: {
+      VARIABLE: { type: 'dropdown', source: 'variables', default: 'score' },
+      VALUE: { type: 'number', default: 1, primitive: 4 },
+    },
+  },
+  data_variable: {
+    cat: 'variables', shape: 'reporter', text: '{VARIABLE}',
+    inputs: { VARIABLE: { type: 'dropdown', source: 'variables', default: 'score' } },
+  },
+};
+
+// Palette order: hats first inside events, loops before conditions, etc.
+export const PALETTE_ORDER = [
+  'event_whenflagclicked', 'event_whenkeypressed', 'event_whenthisspriteclicked',
+  'motion_movesteps', 'motion_turnright', 'motion_turnleft', 'motion_gotoxy',
+  'motion_changexby', 'motion_changeyby', 'motion_setx', 'motion_sety',
+  'motion_pointindirection', 'motion_ifonedgebounce', 'motion_xposition', 'motion_yposition',
+  'looks_say', 'looks_sayforsecs', 'looks_switchcostumeto', 'looks_nextcostume',
+  'looks_show', 'looks_hide', 'looks_setsizeto', 'looks_changesizeby',
+  'control_wait', 'control_repeat', 'control_forever', 'control_if', 'control_if_else',
+  'sensing_keypressed', 'sensing_touchingobject', 'sensing_mousex', 'sensing_mousey',
+  'operator_add', 'operator_subtract', 'operator_multiply', 'operator_divide',
+  'operator_random', 'operator_lt', 'operator_gt', 'operator_equals',
+  'operator_and', 'operator_or', 'operator_not',
+  'data_setvariableto', 'data_changevariableby', 'data_variable',
+];
+
+export function defOf(opcode) {
+  return BLOCK_DEFS[opcode] || null;
+}
+
+export function categoryColor(cat) {
+  return (CATEGORIES.find((c) => c.id === cat) || CATEGORIES[0]).color;
+}
+
+let counter = 0;
+export function uid(prefix = 'b') {
+  counter += 1;
+  return `${prefix}${Date.now().toString(36).slice(-4)}${counter.toString(36)}`;
+}
+
+/** Instantiate a block from its definition, prefilling default inputs. */
+export function makeBlock(opcode, overrides = {}) {
+  const def = BLOCK_DEFS[opcode];
+  if (!def) throw new Error(`Unknown block: ${opcode}`);
+  const block = {
+    id: uid(),
+    opcode,
+    inputs: {},
+    ...overrides,
+  };
+  for (const [name, spec] of Object.entries(def.inputs || {})) {
+    if (overrides.inputs && name in overrides.inputs) continue;
+    if (spec.type === 'boolean') block.inputs[name] = null;
+    else block.inputs[name] = spec.default;
+  }
+  for (const sub of def.subs || []) {
+    if (!(overrides.substacks && sub in overrides.substacks)) block.substacks = {
+      ...(block.substacks || {}),
+      [sub]: [],
+    };
+  }
+  return block;
+}
+
+/** A tiny builder used by the AI generator and the starter projects. */
+export function stack(...blocks) {
+  return blocks;
+}
+
+export const PRESET_SPRITES = [
+  { name: 'Cat', emoji: '🐱' },
+  { name: 'Frog', emoji: '🐸' },
+  { name: 'Rocket', emoji: '🚀' },
+  { name: 'Star', emoji: '⭐' },
+  { name: 'Apple', emoji: '🍎' },
+  { name: 'Ball', emoji: '⚽' },
+  { name: 'Ghost', emoji: '👻' },
+  { name: 'Alien', emoji: '👾' },
+  { name: 'Coin', emoji: '🪙' },
+  { name: 'Bomb', emoji: '💣' },
+  { name: 'Fish', emoji: '🐠' },
+  { name: 'Heart', emoji: '❤️' },
+];
+
+export function blankProject(name = 'Untitled game') {
+  return {
+    name,
+    stage: {
+      costumes: [{ id: uid('c'), name: 'backdrop1', src: null, kind: 'blank', width: 480, height: 360 }],
+      currentCostume: 0,
+      variables: {},
+    },
+    sprites: [],
+    createdAt: Date.now(),
+  };
+}
+
+export function makeSprite(overrides = {}) {
+  return {
+    id: uid('s'),
+    name: 'Sprite',
+    x: 0,
+    y: 0,
+    direction: 90,
+    size: 100,
+    visible: true,
+    currentCostume: 0,
+    costumes: [],
+    scripts: [],
+    ...overrides,
+  };
+}
+
+/** Every block in a subtree, depth first. */
+export function walkBlocks(blocks, visit) {
+  for (const block of blocks || []) {
+    visit(block);
+    for (const sub of Object.values(block.substacks || {})) walkBlocks(sub, visit);
+    for (const value of Object.values(block.inputs || {})) {
+      if (value && typeof value === 'object' && value.opcode) walkBlocks([value], visit);
+    }
+  }
+}
+
+/** Count blocks and scripts for the sprite summary panel. */
+export function spriteStats(sprite) {
+  let blocks = 0;
+  let hats = 0;
+  for (const script of sprite.scripts || []) {
+    if (script[0] && (BLOCK_DEFS[script[0].opcode] || {}).shape === 'hat') hats += 1;
+    walkBlocks(script, () => { blocks += 1; });
+  }
+  return { blocks, hats, scripts: (sprite.scripts || []).length };
+}

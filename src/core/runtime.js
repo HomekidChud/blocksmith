@@ -1,0 +1,672 @@
+// Runs a project: threads for every hat block, a 30fps stage renderer,
+// collision tests and keyboard/mouse sensing. The block tree is interpreted
+// directly, so no compilation step sits between the blocks and the stage.
+
+import { BLOCK_DEFS } from './model.js';
+
+export const STAGE_W = 480;
+export const STAGE_H = 360;
+
+const KEY_NAMES = {
+  space: ' ',
+  'up arrow': 'ArrowUp',
+  'down arrow': 'ArrowDown',
+  'left arrow': 'ArrowLeft',
+  'right arrow': 'ArrowRight',
+  any: 'any',
+};
+
+const imageCache = new Map();
+
+function loadImage(src) {
+  if (!src) return Promise.resolve(null);
+  if (imageCache.has(src)) return imageCache.get(src);
+  const promise = new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+  imageCache.set(src, promise);
+  return promise;
+}
+
+export function cacheImage(src, img) {
+  imageCache.set(src, Promise.resolve(img));
+}
+
+/** A light lexical scope: variables live on the stage, like Scratch globals. */
+class Scope {
+  constructor(project) {
+    this.vars = project.stage.variables;
+  }
+
+  get(name) {
+    return Object.prototype.hasOwnProperty.call(this.vars, name) ? this.vars[name] : 0;
+  }
+
+  set(name, value) {
+    this.vars[name] = value;
+  }
+}
+
+function toNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function keyDown(runtime, name) {
+  const mapped = KEY_NAMES[name] || name;
+  if (mapped === 'any') return runtime.keys.size > 0;
+  return runtime.keys.has(mapped);
+}
+
+export class Runtime {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.project = null;
+    this.threads = [];
+    this.running = false;
+    this.keys = new Set();
+    this.mouse = { x: 0, y: 0, inside: false };
+    this.images = new Map();
+    this.bubbles = new Map();
+    this.scope = null;
+    this.raf = 0;
+    this.last = 0;
+    this.accumulator = 0;
+    this.onStateChange = null;
+    this.bindInput();
+  }
+
+  bindInput() {
+    window.addEventListener('keydown', (event) => {
+      if (this.typing(event.target)) return;
+      const name = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      const fresh = !this.keys.has(name);
+      this.keys.add(name);
+      if (fresh && this.running) this.spawnKey(name);
+    });
+    window.addEventListener('keyup', (event) => {
+      this.keys.delete(event.key.length === 1 ? event.key.toLowerCase() : event.key);
+    });
+    const track = (clientX, clientY) => {
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = ((clientX - rect.left) / rect.width) * STAGE_W;
+      const sy = ((clientY - rect.top) / rect.height) * STAGE_H;
+      this.mouse.x = sx - STAGE_W / 2;
+      this.mouse.y = STAGE_H / 2 - sy;
+      this.mouse.inside = sx >= 0 && sy >= 0 && sx <= STAGE_W && sy <= STAGE_H;
+    };
+    this.canvas.addEventListener('pointermove', (e) => track(e.clientX, e.clientY));
+    this.canvas.addEventListener('pointerleave', () => { this.mouse.inside = false; });
+    this.canvas.addEventListener('pointerdown', (e) => {
+      track(e.clientX, e.clientY);
+      if (this.project) this.clickAt(this.mouse.x, this.mouse.y);
+    });
+  }
+
+  typing(target) {
+    return target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+  }
+
+  /** Load every costume image before a run so nothing pops in late. */
+  async prepare(project) {
+    const sources = new Set();
+    for (const costume of project.stage.costumes) if (costume.src) sources.add(costume.src);
+    for (const sprite of project.sprites) {
+      for (const costume of sprite.costumes) if (costume.src) sources.add(costume.src);
+    }
+    this.images = new Map();
+    await Promise.all([...sources].map(async (src) => {
+      this.images.set(src, await loadImage(src));
+    }));
+  }
+
+  start(project) {
+    this.stop();
+    this.project = project;
+    this.running = true;
+    this.bubbles.clear();
+    for (const name of Object.keys(project.stage.variables)) {
+      if (project.stage.variables[name] === '' || project.stage.variables[name] == null) {
+        project.stage.variables[name] = 0;
+      }
+    }
+    this.spawn('flag');
+    this.last = performance.now();
+    this.loop(this.last);
+    this.emit();
+  }
+
+  stop() {
+    this.running = false;
+    this.threads = [];
+    this.bubbles.clear();
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.draw();
+    this.emit();
+  }
+
+  emit() {
+    if (this.onStateChange) this.onStateChange(this.running);
+  }
+
+  spawn(trigger, filterSprite) {
+    if (!this.project) return;
+    for (const sprite of this.project.sprites) {
+      if (filterSprite && sprite !== filterSprite) continue;
+      for (const script of sprite.scripts || []) {
+        const first = script[0];
+        if (!first) continue;
+        const matches =
+          (trigger === 'flag' && first.opcode === 'event_whenflagclicked') ||
+          (trigger === 'sprite' && first.opcode === 'event_whenthisspriteclicked') ||
+          (trigger === 'key' && first.opcode === 'event_whenkeypressed' &&
+            this.keyMatches(first.inputs.KEY, trigger.value));
+        if (matches) {
+          this.threads.push(new Thread(this, sprite, script));
+        }
+      }
+    }
+  }
+
+  spawnKey(key) {
+    for (const sprite of this.project.sprites) {
+      for (const script of sprite.scripts || []) {
+        const first = script[0];
+        if (first && first.opcode === 'event_whenkeypressed' && this.keyMatches(first.inputs.KEY, key)) {
+          this.threads.push(new Thread(this, sprite, script));
+        }
+      }
+    }
+  }
+
+  keyMatches(wanted, key) {
+    if (!wanted || wanted === 'any') return true;
+    const mapped = KEY_NAMES[wanted] || wanted;
+    return mapped === key || (key.length === 1 && mapped === key.toLowerCase());
+  }
+
+  clickAt(x, y) {
+    const scope = new Scope(this.project);
+    for (let i = this.project.sprites.length - 1; i >= 0; i -= 1) {
+      const sprite = this.project.sprites[i];
+      if (!sprite.visible) continue;
+      if (this.hitPoint(sprite, x, y, scope)) {
+        this.spawn('sprite', sprite);
+        return;
+      }
+    }
+  }
+
+  loop = (now) => {
+    if (!this.running) return;
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    this.accumulator += dt;
+    const step = 1 / 30;
+    let guard = 0;
+    while (this.accumulator >= step && guard < 4) {
+      this.step();
+      this.accumulator -= step;
+      guard += 1;
+    }
+    this.draw();
+    this.raf = requestAnimationFrame(this.loop);
+  };
+
+  step() {
+    const scope = new Scope(this.project);
+    for (const thread of this.threads.slice()) {
+      if (thread.done) continue;
+      thread.tick(scope, performance.now());
+    }
+    this.threads = this.threads.filter((t) => !t.done);
+    for (const [sprite, bubble] of this.bubbles) {
+      if (bubble.until && performance.now() > bubble.until) this.bubbles.delete(sprite);
+    }
+  }
+
+  // ------------------------------------------------------------ geometry
+  costumeOf(sprite) {
+    return sprite.costumes[sprite.currentCostume] || sprite.costumes[0] || null;
+  }
+
+  boxOf(sprite) {
+    const costume = this.costumeOf(sprite);
+    if (!costume) return null;
+    const img = costume.src ? this.images.get(costume.src) : null;
+    const w = (img ? img.width : costume.width || 80) * (sprite.size / 100);
+    const h = (img ? img.height : costume.height || 80) * (sprite.size / 100);
+    const spriteShape = sprite.rotationStyle || 'all around';
+    const square = spriteShape === 'don\'t rotate';
+    const halfW = (square ? Math.max(w, h) : w) / 2;
+    const halfH = (square ? Math.max(w, h) : h) / 2;
+    return { x: sprite.x, y: sprite.y, halfW, halfH, w, h };
+  }
+
+  hitPoint(sprite, x, y, scope) {
+    const box = this.boxOf(sprite);
+    if (!box) return false;
+    return Math.abs(x - sprite.x) <= box.halfW && Math.abs(y - sprite.y) <= box.halfH;
+  }
+
+  touching(sprite, target, scope) {
+    const a = this.boxOf(sprite);
+    if (!a) return false;
+    if (target === 'mouse-pointer') {
+      return this.mouse.inside && Math.abs(this.mouse.x - sprite.x) <= a.halfW &&
+        Math.abs(this.mouse.y - sprite.y) <= a.halfH;
+    }
+    if (target === 'edge') {
+      return Math.abs(sprite.x) + a.halfW > STAGE_W / 2 || Math.abs(sprite.y) + a.halfH > STAGE_H / 2;
+    }
+    const other = this.project.sprites.find((s) => s.name === target);
+    if (!other || other === sprite || !other.visible) return false;
+    const b = this.boxOf(other);
+    if (!b) return false;
+    return Math.abs(a.x - b.x) <= a.halfW + b.halfW && Math.abs(a.y - b.y) <= a.halfH + b.halfH;
+  }
+
+  // --------------------------------------------------------------- drawing
+  draw() {
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, STAGE_W, STAGE_H);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    if (this.project) {
+      this.drawBackdrop(ctx);
+      for (const sprite of this.project.sprites) this.drawSprite(ctx, sprite);
+      this.drawBubbles(ctx);
+      this.drawMonitors(ctx);
+    }
+  }
+
+  drawBackdrop(ctx) {
+    const stage = this.project.stage;
+    const costume = stage.costumes[stage.currentCostume] || stage.costumes[0];
+    if (!costume) return;
+    if (costume.src) {
+      const img = this.images.get(costume.src);
+      if (img) ctx.drawImage(img, 0, 0, STAGE_W, STAGE_H);
+    } else if (costume.color) {
+      ctx.fillStyle = costume.color;
+      ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    }
+  }
+
+  drawSprite(ctx, sprite) {
+    if (!sprite.visible) return;
+    const costume = this.costumeOf(sprite);
+    if (!costume) return;
+    const img = costume.src ? this.images.get(costume.src) : null;
+    const w = img ? img.width : costume.width || 60;
+    const h = img ? img.height : costume.height || 60;
+    const scale = sprite.size / 100;
+    ctx.save();
+    ctx.translate(STAGE_W / 2 + sprite.x, STAGE_H / 2 - sprite.y);
+    const rotationStyle = sprite.rotationStyle || 'all around';
+    if (rotationStyle === 'all around') ctx.rotate(((sprite.direction - 90) * Math.PI) / 180);
+    let sx = scale;
+    let sy = scale;
+    if (rotationStyle === 'left-right' && (sprite.direction > 180 || sprite.direction < 0)) sx = -scale;
+    ctx.scale(sx, sy);
+    if (img) {
+      ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    } else {
+      ctx.fillStyle = costume.color || '#8b93ff';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.min(w, h) / 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawBubbles(ctx) {
+    for (const [sprite, bubble] of this.bubbles) {
+      const text = String(bubble.text);
+      ctx.save();
+      ctx.font = '600 13px Nunito, system-ui, sans-serif';
+      const maxWidth = 150;
+      const words = text.split(/\s+/);
+      const lines = [];
+      let line = '';
+      for (const word of words) {
+        const test = line ? `${line} ${word}` : word;
+        if (ctx.measureText(test).width > maxWidth) {
+          lines.push(line);
+          line = word;
+        } else {
+          line = test;
+        }
+      }
+      if (line) lines.push(line);
+      const lineHeight = 16;
+      const width = Math.min(maxWidth, Math.max(...lines.map((l) => ctx.measureText(l).width))) + 22;
+      const height = lines.length * lineHeight + 16;
+      const box = this.boxOf(sprite);
+      const bx = STAGE_W / 2 + sprite.x + (box ? box.halfW * 0.6 : 20);
+      const by = STAGE_H / 2 - sprite.y - (box ? box.halfH : 20) - height;
+      ctx.fillStyle = 'rgba(255,255,255,0.97)';
+      ctx.strokeStyle = '#c9cde0';
+      ctx.lineWidth = 1.5;
+      const r = 10;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, width, height, r);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(bx + 18, by + height - 1);
+      ctx.lineTo(bx + 12, by + height + 9);
+      ctx.lineTo(bx + 30, by + height - 1);
+      ctx.fillStyle = 'rgba(255,255,255,0.97)';
+      ctx.fill();
+      ctx.fillStyle = '#2b2f45';
+      lines.forEach((text2, index) => {
+        ctx.fillText(text2, bx + 11, by + 19 + index * lineHeight);
+      });
+      ctx.restore();
+    }
+  }
+
+  drawMonitors(ctx) {
+    const vars = Object.entries(this.project.stage.variables || {});
+    if (!vars.length) return;
+    ctx.save();
+    ctx.font = '600 12px Nunito, system-ui, sans-serif';
+    let y = 8;
+    for (const [name, value] of vars) {
+      const label = `${name} ${formatValue(value)}`;
+      const width = ctx.measureText(label).width + 18;
+      ctx.fillStyle = 'rgba(23,26,46,0.82)';
+      ctx.beginPath();
+      ctx.roundRect(8, y, width, 22, 11);
+      ctx.fill();
+      ctx.fillStyle = '#ffe9a8';
+      ctx.fillText(label, 17, y + 15);
+      y += 27;
+    }
+    ctx.restore();
+  }
+
+  // -------------------------------------------------------------- controls
+  greenFlag() {
+    if (!this.project) return;
+    this.start(this.project);
+  }
+
+  stopAll() {
+    this.stop();
+  }
+}
+
+function formatValue(value) {
+  if (typeof value === 'number') return Number.isInteger(value) ? String(value) : value.toFixed(2);
+  return String(value);
+}
+
+/** One script running: a generator paused between frames or on a timer. */
+class Thread {
+  constructor(runtime, sprite, script) {
+    this.runtime = runtime;
+    this.sprite = sprite;
+    this.script = script;
+    this.done = false;
+    this.waitUntil = 0;
+    this.gen = this.run();
+    this.started = false;
+  }
+
+  tick(scope, now) {
+    this.scope = scope;
+    if (now < this.waitUntil) return;
+    this.started = true;
+    const result = this.gen.next();
+    if (result.done) {
+      this.done = true;
+      return;
+    }
+    const value = result.value;
+    if (value && typeof value === 'object' && value.wait) {
+      this.waitUntil = now + value.wait * 1000;
+    }
+  }
+
+  *run() {
+    yield* this.execSequence(this.script);
+  }
+
+  *execSequence(blocks) {
+    for (const block of blocks || []) {
+      yield* this.execBlock(block);
+    }
+  }
+
+  value(input, scope) {
+    if (input == null) return 0;
+    if (typeof input === 'object' && input.opcode) return this.evaluate(input, scope);
+    return input;
+  }
+
+  number(input, scope) {
+    return toNumber(this.value(input, scope));
+  }
+
+  truth(input, scope) {
+    const raw = this.value(input, scope);
+    if (typeof raw === 'string') {
+      const lower = raw.trim().toLowerCase();
+      return !(lower === '' || lower === '0' || lower === 'false');
+    }
+    return Boolean(raw);
+  }
+
+  *execBlock(block) {
+    const runtime = this.runtime;
+    const sprite = this.sprite;
+    const scope = this.scope;
+    switch (block.opcode) {
+      case 'event_whenflagclicked':
+      case 'event_whenkeypressed':
+      case 'event_whenthisspriteclicked':
+        return;
+      case 'motion_movesteps': {
+        const steps = this.number(block.inputs.STEPS, scope);
+        const radians = ((sprite.direction - 90) * Math.PI) / 180;
+        sprite.x += Math.cos(radians) * steps;
+        sprite.y += Math.sin(radians) * steps;
+        return;
+      }
+      case 'motion_turnright':
+        sprite.direction = wrapDirection(sprite.direction + this.number(block.inputs.DEGREES, scope));
+        return;
+      case 'motion_turnleft':
+        sprite.direction = wrapDirection(sprite.direction - this.number(block.inputs.DEGREES, scope));
+        return;
+      case 'motion_gotoxy':
+        sprite.x = this.number(block.inputs.X, scope);
+        sprite.y = this.number(block.inputs.Y, scope);
+        return;
+      case 'motion_setx':
+        sprite.x = this.number(block.inputs.X, scope);
+        return;
+      case 'motion_sety':
+        sprite.y = this.number(block.inputs.Y, scope);
+        return;
+      case 'motion_changexby':
+        sprite.x += this.number(block.inputs.DX, scope);
+        return;
+      case 'motion_changeyby':
+        sprite.y += this.number(block.inputs.DY, scope);
+        return;
+      case 'motion_pointindirection':
+        sprite.direction = wrapDirection(this.number(block.inputs.DIRECTION, scope));
+        return;
+      case 'motion_ifonedgebounce': {
+        const box = runtime.boxOf(sprite);
+        if (!box) return;
+        const limitX = STAGE_W / 2 - box.halfW;
+        const limitY = STAGE_H / 2 - box.halfH;
+        if (sprite.x > limitX || sprite.x < -limitX) {
+          sprite.direction = wrapDirection(180 - sprite.direction);
+          sprite.x = Math.max(-limitX, Math.min(limitX, sprite.x));
+        }
+        if (sprite.y > limitY || sprite.y < -limitY) {
+          sprite.direction = wrapDirection(-sprite.direction);
+          sprite.y = Math.max(-limitY, Math.min(limitY, sprite.y));
+        }
+        return;
+      }
+      case 'looks_say':
+        runtime.bubbles.set(sprite, { text: this.value(block.inputs.MESSAGE, scope) });
+        return;
+      case 'looks_sayforsecs': {
+        const text = this.value(block.inputs.MESSAGE, scope);
+        const secs = this.number(block.inputs.SECS, scope);
+        runtime.bubbles.set(sprite, { text, until: performance.now() + secs * 1000 });
+        yield { wait: secs };
+        runtime.bubbles.delete(sprite);
+        return;
+      }
+      case 'looks_switchcostumeto': {
+        const wanted = this.value(block.inputs.COSTUME, scope);
+        const index = sprite.costumes.findIndex((c) => c.name === wanted);
+        if (index >= 0) sprite.currentCostume = index;
+        return;
+      }
+      case 'looks_nextcostume':
+        if (sprite.costumes.length) sprite.currentCostume = (sprite.currentCostume + 1) % sprite.costumes.length;
+        return;
+      case 'looks_show':
+        sprite.visible = true;
+        return;
+      case 'looks_hide':
+        sprite.visible = false;
+        return;
+      case 'looks_setsizeto':
+        sprite.size = this.number(block.inputs.SIZE, scope);
+        return;
+      case 'looks_changesizeby':
+        sprite.size += this.number(block.inputs.SIZE, scope);
+        return;
+      case 'control_wait': {
+        const secs = Math.max(0, this.number(block.inputs.DURATION, scope));
+        yield { wait: Math.min(secs, 10) };
+        return;
+      }
+      case 'control_repeat': {
+        const times = Math.floor(this.number(block.inputs.TIMES, scope));
+        for (let i = 0; i < times; i += 1) {
+          yield* this.execSequence(block.substacks.SUBSTACK);
+          yield 'frame';
+        }
+        return;
+      }
+      case 'control_forever': {
+        let guard = 0;
+        while (runtime.running && guard < 100000) {
+          yield* this.execSequence(block.substacks.SUBSTACK);
+          yield 'frame';
+          guard += 1;
+        }
+        return;
+      }
+      case 'control_if': {
+        if (this.truth(block.inputs.CONDITION, scope)) {
+          yield* this.execSequence(block.substacks.SUBSTACK);
+        }
+        return;
+      }
+      case 'control_if_else': {
+        const branch = this.truth(block.inputs.CONDITION, scope) ? 'SUBSTACK' : 'SUBSTACK2';
+        yield* this.execSequence(block.substacks[branch]);
+        return;
+      }
+      case 'data_setvariableto': {
+        scope.set(this.value(block.inputs.VARIABLE, scope), this.value(block.inputs.VALUE, scope));
+        return;
+      }
+      case 'data_changevariableby': {
+        const name = this.value(block.inputs.VARIABLE, scope);
+        scope.set(name, toNumber(scope.get(name)) + this.number(block.inputs.VALUE, scope));
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  evaluate(block, scope) {
+    const runtime = this.runtime;
+    const sprite = this.sprite;
+    switch (block.opcode) {
+      case 'operator_add':
+        return this.number(block.inputs.NUM1, scope) + this.number(block.inputs.NUM2, scope);
+      case 'operator_subtract':
+        return this.number(block.inputs.NUM1, scope) - this.number(block.inputs.NUM2, scope);
+      case 'operator_multiply':
+        return this.number(block.inputs.NUM1, scope) * this.number(block.inputs.NUM2, scope);
+      case 'operator_divide': {
+        const divisor = this.number(block.inputs.NUM2, scope);
+        return divisor === 0 ? 0 : this.number(block.inputs.NUM1, scope) / divisor;
+      }
+      case 'operator_random': {
+        const from = Math.ceil(this.number(block.inputs.FROM, scope));
+        const to = Math.floor(this.number(block.inputs.TO, scope));
+        const low = Math.min(from, to);
+        const high = Math.max(from, to);
+        return Math.floor(Math.random() * (high - low + 1)) + low;
+      }
+      case 'operator_lt':
+        return compare(this.value(block.inputs.OPERAND1, scope), this.value(block.inputs.OPERAND2, scope)) < 0;
+      case 'operator_gt':
+        return compare(this.value(block.inputs.OPERAND1, scope), this.value(block.inputs.OPERAND2, scope)) > 0;
+      case 'operator_equals':
+        return compare(this.value(block.inputs.OPERAND1, scope), this.value(block.inputs.OPERAND2, scope)) === 0;
+      case 'operator_and':
+        return this.truth(block.inputs.OPERAND1, scope) && this.truth(block.inputs.OPERAND2, scope);
+      case 'operator_or':
+        return this.truth(block.inputs.OPERAND1, scope) || this.truth(block.inputs.OPERAND2, scope);
+      case 'operator_not':
+        return !this.truth(block.inputs.OPERAND, scope);
+      case 'sensing_keypressed':
+        return keyDown(runtime, block.inputs.KEY);
+      case 'sensing_touchingobject':
+        return runtime.touching(sprite, block.inputs.TARGET, scope);
+      case 'motion_xposition':
+        return Math.round(sprite.x);
+      case 'motion_yposition':
+        return Math.round(sprite.y);
+      case 'sensing_mousex':
+        return Math.round(runtime.mouse.x);
+      case 'sensing_mousey':
+        return Math.round(runtime.mouse.y);
+      case 'data_variable':
+        return scope.get(this.value(block.inputs.VARIABLE, scope));
+      default:
+        return 0;
+    }
+  }
+}
+
+function compare(a, b) {
+  const na = Number(a);
+  const nb = Number(b);
+  const aNumeric = a !== '' && b !== '' && !Number.isNaN(na) && !Number.isNaN(nb);
+  if (aNumeric) return na === nb ? 0 : na < nb ? -1 : 1;
+  const sa = String(a).toLowerCase();
+  const sb = String(b).toLowerCase();
+  return sa === sb ? 0 : sa < sb ? -1 : 1;
+}
+
+function wrapDirection(value) {
+  let dir = value % 360;
+  if (dir > 180) dir -= 360;
+  if (dir < -180) dir += 360;
+  return dir;
+}

@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
+<title>Blocksmith — make games with AI</title>
+<meta name="description" content="Blocksmith is a friendly game studio for kids: sign in, connect your own AI key, build games from blocks and export them straight to Scratch." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2314162b'/%3E%3Crect x='7' y='9' width='18' height='6' rx='2' fill='%23ffc93c'/%3E%3Crect x='7' y='18' width='13' height='6' rx='2' fill='%237c8cff'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+
+<!-- ------------------------------------------------------------ sign in -->
+<div class="auth-screen" id="auth-screen">
+  <section class="auth-hero">
+    <div class="auth-brand">
+      <span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="brand-word">Blocksmith</span>
+    </div>
+    <h1>Make a game<br /><span class="grad">with your AI.</span></h1>
+    <p class="auth-lede">Sign in, pop in your API key, and describe the game you want. Blocksmith builds the sprites and the blocks, you press play, and it saves as a real Scratch file.</p>
+    <ul class="hero-points">
+      <li><span class="tick">1</span><div><strong>Sign in</strong><em>One card, three boxes, done.</em></div></li>
+      <li><span class="tick">2</span><div><strong>Connect your key</strong><em>Grab it from your AI platform, paste it once.</em></div></li>
+      <li><span class="tick">3</span><div><strong>Make something</strong><em>Ask for a game, or follow the arrows.</em></div></li>
+    </ul>
+    <div class="hero-art" aria-hidden="true">
+      <div class="float-block cat-events">when 🏳 clicked</div>
+      <div class="float-block cat-motion">move 10 steps</div>
+      <div class="float-block cat-control">forever</div>
+      <div class="float-sprite">🐸</div>
+    </div>
+  </section>
+
+  <section class="auth-panel">
+    <div class="auth-card">
+      <div class="auth-tabs" role="tablist">
+        <button class="auth-tab active" data-auth-tab="signin" role="tab">Sign in</button>
+        <button class="auth-tab" data-auth-tab="signup" role="tab">Create account</button>
+      </div>
+      <form id="auth-form" novalidate>
+        <label class="info-box" data-field="name" hidden>
+          <span>Your name</span>
+          <input name="name" type="text" autocomplete="name" placeholder="Ada" />
+        </label>
+        <label class="info-box">
+          <span>Email</span>
+          <input name="email" type="email" autocomplete="email" placeholder="you@example.com" required />
+        </label>
+        <label class="info-box">
+          <span>Password</span>
+          <input name="password" type="password" autocomplete="current-password" placeholder="At least 8 characters" required />
+        </label>
+        <p class="auth-error" id="auth-error" role="alert" hidden></p>
+        <button class="btn primary wide" type="submit" id="auth-submit">Sign in</button>
+      </form>
+      <div class="auth-divider"><span>or</span></div>
+      <button class="btn ghost wide" id="auth-guest">Explore without an account</button>
+      <p class="auth-fine">Everything stays in this browser. No servers, no tracking.</p>
+    </div>
+    <p class="auth-side-note">New here? Create an account to get your own API key and MCP connection.</p>
+  </section>
+</div>
+
+<!-- ------------------------------------------------------------- studio -->
+<div class="studio" id="studio" hidden>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="logo-mark small" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-word">Blocksmith</span>
+      </div>
+      <label class="project-name">
+        <span class="sr-only">Project name</span>
+        <input id="project-name" type="text" value="Untitled game" autocomplete="off" spellcheck="false" />
+      </label>
+    </div>
+    <div class="topbar-right">
+      <div class="menu-wrap">
+        <button class="btn ghost" id="btn-file" aria-expanded="false">File</button>
+        <div class="menu" id="file-menu" hidden>
+          <button data-action="new">New project</button>
+          <button data-action="open">Open saved project…</button>
+          <button data-action="import-json">Load a Blocksmith file…</button>
+          <hr />
+          <button data-action="save-json">Save to your computer</button>
+          <button data-action="export-sb3">Export Scratch project (.sb3)</button>
+          <button data-action="export-sprite3">Export this sprite (.sprite3)</button>
+          <button data-action="export-stage">Download stage picture</button>
+        </div>
+      </div>
+      <button class="btn ghost" id="btn-keys">API keys</button>
+      <button class="btn ghost" id="btn-tour">
+        <span aria-hidden="true">▶</span> Tutorial
+      </button>
+      <button class="btn primary" id="btn-ai">
+        <span aria-hidden="true">✦</span> AI builder
+      </button>
+      <div class="menu-wrap account-wrap">
+        <button class="avatar-btn" id="btn-account" aria-expanded="false">
+          <span class="avatar" id="avatar-initials">A</span>
+          <span class="avatar-name" id="avatar-name">Account</span>
+        </button>
+        <div class="menu align-right" id="account-menu" hidden>
+          <div class="menu-user">
+            <strong id="menu-user-name">You</strong>
+            <span id="menu-user-email">you@example.com</span>
+            <span class="plan-chip">Free studio</span>
+          </div>
+          <hr />
+          <button data-action="keys">API keys &amp; MCP</button>
+          <button data-action="account">Account settings</button>
+          <button data-action="signout">Sign out</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel palette-panel">
+      <div class="panel-head">
+        <h2>Blocks</h2>
+        <input id="block-search" class="search" type="search" placeholder="Find a block" autocomplete="off" />
+      </div>
+      <div class="palette" id="palette"></div>
+      <div class="palette-foot">
+        <span class="tip-dot"></span>
+        <p>Drag a block into the middle, or tap it to add.</p>
+      </div>
+    </aside>
+
+    <section class="panel workspace-panel">
+      <div class="workspace-bar">
+        <div class="sprite-identity">
+          <span class="sprite-thumb" id="sprite-thumb"></span>
+          <input id="sprite-name" type="text" spellcheck="false" aria-label="Sprite name" />
+        </div>
+        <div class="workspace-actions">
+          <button class="btn small ghost" id="btn-add-sprite">+ Sprite</button>
+          <button class="btn small ghost" id="btn-paint">Paint</button>
+          <button class="btn small ghost" id="btn-clear-blocks">Clear blocks</button>
+        </div>
+      </div>
+      <div class="workspace" id="workspace"></div>
+      <div class="statusbar">
+        <span class="status-pill" id="workspace-status">0 blocks</span>
+        <span class="status-hint">Click a block, then press <kbd>Delete</kbd> to remove it.</span>
+      </div>
+    </section>
+
+    <aside class="panel stage-panel">
+      <div class="stage-controls">
+        <button class="icon-btn flag" id="stage-run" title="Start (green flag)" aria-label="Start project">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M6 4h11l-2.5 4.5L17 13H6z" fill="currentColor"/></svg>
+        </button>
+        <button class="icon-btn stop" id="stage-stop" title="Stop" aria-label="Stop project">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+        </button>
+        <span class="stage-status" id="stage-status">stopped</span>
+        <button class="icon-btn backdrop-btn" id="btn-backdrop" title="Change the backdrop" aria-label="Change the backdrop">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="10" r="1.6" fill="currentColor"/><path d="M4 17l5-5 4 4 3-3 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="stage-wrap">
+        <canvas id="stage" width="480" height="360"></canvas>
+        <div class="stage-glow" aria-hidden="true"></div>
+      </div>
+      <div class="sprite-pane">
+        <div class="sprite-pane-head"><span>Sprites</span><span class="sprite-count" id="sprite-count">0</span></div>
+        <div class="sprite-list" id="sprite-list"></div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<!-- ------------------------------------------------------------ AI drawer -->
+<aside class="ai-drawer" id="ai-drawer" hidden aria-label="AI builder">
+  <header class="drawer-head">
+    <div>
+      <h2>AI builder</h2>
+      <p>Describe a game. It appears in your workspace.</p>
+    </div>
+    <button class="icon-btn" id="ai-close" aria-label="Close AI builder">×</button>
+  </header>
+  <div class="drawer-body">
+    <div class="ai-key-card" id="ai-key-card">
+      <div class="ai-key-head">
+        <span class="ai-key-dot" id="ai-key-dot"></span>
+        <strong id="ai-key-title">No API key connected</strong>
+      </div>
+      <p id="ai-key-text">Add a key from your AI platform to generate games with a model.</p>
+      <button class="btn small ghost" id="ai-open-keys">Open key settings</button>
+    </div>
+    <label class="field-block">
+      <span>What should we build?</span>
+      <textarea id="ai-prompt" rows="3" placeholder="A game where a frog catches falling apples"></textarea>
+    </label>
+    <div class="prompt-chips" id="ai-chips"></div>
+    <div class="ai-actions">
+      <button class="btn primary wide" id="ai-generate"><span aria-hidden="true">✦</span> Build with my AI key</button>
+      <button class="btn ghost wide" id="ai-instant">Build instantly (no key)</button>
+    </div>
+    <div class="ai-log" id="ai-log" aria-live="polite"></div>
+    <div class="ai-result" id="ai-result" hidden></div>
+  </div>
+</aside>
+
+<!-- --------------------------------------------------------------- modals -->
+<div class="modal" id="keys-modal" hidden>
+  <div class="modal-card wide" role="dialog" aria-modal="true" aria-label="API keys and connections">
+    <header class="modal-head">
+      <div>
+        <h2>API keys &amp; MCP</h2>
+        <p>One key for your AI platform, one for Blocksmith.</p>
+      </div>
+      <button class="icon-btn" data-close-modal aria-label="Close">×</button>
+    </header>
+    <div class="modal-body" id="keys-body"></div>
+  </div>
+</div>
+
+<div class="modal" id="account-modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-label="Account settings">
+    <header class="modal-head">
+      <div><h2>Account</h2><p>Your studio lives in this browser.</p></div>
+      <button class="icon-btn" data-close-modal aria-label="Close">×</button>
+    </header>
+    <div class="modal-body" id="account-body"></div>
+  </div>
+</div>
+
+<div class="modal" id="export-modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-label="Export project">
+    <header class="modal-head">
+      <div><h2>Export to Scratch</h2><p>A real .sb3 file, ready for Scratch or TurboWarp.</p></div>
+      <button class="icon-btn" data-close-modal aria-label="Close">×</button>
+    </header>
+    <div class="modal-body" id="export-body"></div>
+  </div>
+</div>
+
+<div class="modal" id="saved-modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-label="Saved projects">
+    <header class="modal-head">
+      <div><h2>Your projects</h2><p>Saved in this browser.</p></div>
+      <button class="icon-btn" data-close-modal aria-label="Close">×</button>
+    </header>
+    <div class="modal-body" id="saved-body"></div>
+  </div>
+</div>
+
+<!-- ------------------------------------------------------------ tutorial -->
+<div class="tour" id="tour" hidden>
+  <div class="tour-scrim" id="tour-scrim"></div>
+  <div class="tour-spot" id="tour-spot"></div>
+  <div class="tour-arrow" id="tour-arrow" aria-hidden="true">
+    <svg viewBox="0 0 64 64"><path d="M8 32h34M30 16l18 16-18 16" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </div>
+  <div class="tour-card" id="tour-card" role="dialog" aria-live="polite">
+    <div class="tour-step" id="tour-step">Step 1 of 8</div>
+    <h3 id="tour-title">Let's build a game</h3>
+    <p id="tour-caption">Watch the block slide in.</p>
+    <div class="tour-dots" id="tour-dots"></div>
+    <div class="tour-actions">
+      <button class="btn ghost" id="tour-back"><span aria-hidden="true">←</span> Back</button>
+      <button class="btn primary" id="tour-next">Next <span aria-hidden="true">→</span></button>
+    </div>
+    <button class="tour-skip" id="tour-skip">Skip tutorial</button>
+  </div>
+  <div class="tour-fly" id="tour-fly" hidden></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<input type="file" id="file-input" accept=".sb3,.json,.blocksmith" hidden />
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
