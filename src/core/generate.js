@@ -497,10 +497,13 @@ function sanitiseBlock(raw) {
 
 export function applySpec(project, spec) {
   project.name = spec.name || project.name;
+  project.actionLabel = spec.actionLabel || 'Jump';
   project.stage.costumes = [backdropCostume(spec.backdrop || 'sky')];
   project.stage.currentCostume = 0;
   project.stage.variables = {};
   for (const [name, value] of Object.entries(spec.variables || {})) project.stage.variables[name] = value;
+  project.stage.lists = {};
+  for (const [name, value] of Object.entries(spec.lists || {})) project.stage.lists[name] = Array.isArray(value) ? value.slice() : [];
   project.sprites = [];
   const used = new Set();
   for (const item of spec.sprites) {

@@ -45,6 +45,12 @@ Any static host works (GitHub Pages, Netlify, nginx, S3). No build step.
   then add, insert, replace, delete, search and measure items. Define your own block under
   Control and call it by name from anywhere in the sprite. The pen extension draws on the
   stage with colour and size controls, stamping and a one-tap erase.
+- **3D FPS demo** — File → Load 3D FPS demo opens Neon Breach, a first-person raycast
+  arena drawn entirely with pen strokes. A custom `render 3d` block casts 60 rays per frame
+  through a grid map, shades walls by distance and side, and projects chasing wraiths with
+  depth and line-of-sight checks. Arrow keys move and turn, space fires; on a phone the
+  on-screen pad appears with a Fire button. Custom blocks marked to run without screen
+  refresh (warp mode) make the raycaster fast enough for real time.
 - **Stage** — 480×360 Scratch coordinate stage with a 30 fps runtime, keyboard and mouse
   sensing, collisions (sprites, edge and mouse pointer), clones, speech bubbles and variable
   monitors.
@@ -64,7 +70,7 @@ Any static host works (GitHub Pages, Netlify, nginx, S3). No build step.
 - **Export** — `.sb3` projects, single-sprite `.sprite3` files and stage PNGs. Costumes are
   packed as PNG assets with matching MD5 filenames and Scratch-native block JSON, including
   menu shadows, broadcast ids, list fields, the `control_stop` mutation, custom-block
-  prototypes and the pen extension flag.
+  prototypes, the pen extension flag and warp-mode custom blocks.
 
 ## Where to get an API key
 
@@ -88,6 +94,7 @@ src/core/model.js     categories, block definitions, project helpers
 src/core/runtime.js   stage renderer + block interpreter
 src/core/sb3.js       Scratch 3 serialiser, zip writer, PNG assets
 src/core/generate.js  templates, model prompts, spec validation
+src/core/fps.js       Neon Breach 3D raycast FPS demo
 src/core/costumes.js  procedural sprite and backdrop art
 src/core/account.js   local accounts, keys, project storage
 src/ui/*.js           editor, studio, paint, AI drawer, keys, tutorial, auth

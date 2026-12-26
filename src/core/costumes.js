@@ -308,6 +308,149 @@ const ART = {
     ctx.arc(c - s * 0.02, c + s * 0.02, s * 0.12, -0.5, 0.9);
     ctx.stroke();
   },
+
+  wraith(ctx, s, color) {
+    const c = s / 2;
+    const glow = ctx.createRadialGradient(c, c * 0.95, 4, c, c, c * 0.96);
+    glow.addColorStop(0, 'rgba(255,110,199,0.30)');
+    glow.addColorStop(0.55, 'rgba(255,110,199,0.10)');
+    glow.addColorStop(1, 'rgba(255,110,199,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, s, s);
+    // ragged cloak
+    const grad = ctx.createLinearGradient(c, 8, c, s - 6);
+    grad.addColorStop(0, shade(color, 40));
+    grad.addColorStop(0.5, color);
+    grad.addColorStop(1, shade(color, -66));
+    ctx.beginPath();
+    ctx.moveTo(c, 10);
+    ctx.bezierCurveTo(c + 30, 12, c + 44, 42, c + 38, 74);
+    ctx.lineTo(c + 46, 104);
+    ctx.lineTo(c + 24, 94);
+    ctx.lineTo(c + 14, 114);
+    ctx.lineTo(c + 2, 96);
+    ctx.lineTo(c - 12, 116);
+    ctx.lineTo(c - 22, 94);
+    ctx.lineTo(c - 42, 106);
+    ctx.lineTo(c - 37, 76);
+    ctx.bezierCurveTo(c - 44, 40, c - 30, 12, c, 10);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,220,245,0.45)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // hood shadow
+    ctx.beginPath();
+    ctx.fillStyle = '#160a22';
+    ctx.ellipse(c, 46, 21, 27, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // burning eyes
+    for (const dir of [-1, 1]) {
+      ctx.save();
+      ctx.shadowColor = '#ff8ad8';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.fillStyle = '#ffe6fb';
+      ctx.ellipse(c + dir * 8, 45, 3.4, 5.6, dir * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    // claws
+    ctx.strokeStyle = 'rgba(255,225,248,0.7)';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    for (const dir of [-1, 1]) {
+      for (let i = 0; i < 3; i += 1) {
+        ctx.beginPath();
+        ctx.moveTo(c + dir * (30 + i * 2), 78);
+        ctx.lineTo(c + dir * (40 + i * 5), 86 + i * 4);
+        ctx.stroke();
+      }
+    }
+  },
+  blaster(ctx, s) {
+    ctx.save();
+    ctx.translate(s * 0.5, s * 0.58);
+    ctx.rotate(-0.5);
+    ctx.shadowColor = 'rgba(110,249,255,0.55)';
+    ctx.shadowBlur = 16;
+    // grip
+    ctx.beginPath();
+    ctx.fillStyle = '#20253a';
+    ctx.moveTo(14, 8);
+    ctx.lineTo(38, 14);
+    ctx.lineTo(30, 50);
+    ctx.lineTo(8, 43);
+    ctx.closePath();
+    ctx.fill();
+    // barrel shroud
+    const metal = ctx.createLinearGradient(0, -16, 0, 16);
+    metal.addColorStop(0, '#5a6288');
+    metal.addColorStop(0.5, '#2b3150');
+    metal.addColorStop(1, '#141827');
+    ctx.beginPath();
+    ctx.fillStyle = metal;
+    ctx.moveTo(-56, -11);
+    ctx.lineTo(30, -15);
+    ctx.lineTo(42, -3);
+    ctx.lineTo(42, 10);
+    ctx.lineTo(28, 15);
+    ctx.lineTo(-56, 11);
+    ctx.closePath();
+    ctx.fill();
+    // muzzle
+    ctx.beginPath();
+    ctx.fillStyle = '#0e1220';
+    ctx.rect(-64, -8, 12, 16);
+    ctx.fill();
+    // energy coil
+    for (let i = 0; i < 4; i += 1) {
+      ctx.beginPath();
+      ctx.fillStyle = i % 2 ? '#6ff9ff' : '#2bb7c9';
+      ctx.rect(-34 + i * 13, -9, 5, 18);
+      ctx.fill();
+    }
+    // sight rail
+    ctx.beginPath();
+    ctx.fillStyle = '#6ff9ff';
+    ctx.rect(-18, -20, 16, 5);
+    ctx.fill();
+    ctx.restore();
+    // muzzle glow
+    ctx.save();
+    ctx.shadowColor = '#6ff9ff';
+    ctx.shadowBlur = 22;
+    ctx.beginPath();
+    ctx.fillStyle = 'rgba(190,255,255,0.9)';
+    ctx.arc(16, 52, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  },
+  crosshair(ctx, s) {
+    const c = s / 2;
+    ctx.save();
+    ctx.translate(c, c);
+    ctx.strokeStyle = 'rgba(160,255,255,0.95)';
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = '#6ff9ff';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(0, 0, 30, 0, Math.PI * 2);
+    ctx.stroke();
+    for (const [x1, y1, x2, y2] of [[0, -46, 0, -24], [0, 24, 0, 46], [-46, 0, -24, 0], [24, 0, 46, 0]]) {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.fillStyle = '#ffffff';
+    ctx.arc(0, 0, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  },
 };
 
 export const ART_KINDS = Object.keys(ART);
@@ -323,6 +466,9 @@ const KIND_WORDS = [
   ['heart', 'heart love life health'],
   ['fish', 'fish sea water ocean'],
   ['creature', 'cat dog creature animal player hero monster frog alien'],
+  ['wraith', 'wraith ghost specter phantom spirit enemy'],
+  ['blaster', 'blaster gun weapon pistol shooter'],
+  ['crosshair', 'crosshair reticle aim sight'],
 ];
 
 export function guessKind(name = '') {
@@ -344,6 +490,9 @@ const KIND_COLORS = {
   ghost: '#dfe6ff',
   heart: '#ff5d8f',
   fish: '#4fc3f7',
+  wraith: '#ff6ec7',
+  blaster: '#6ff9ff',
+  crosshair: '#6ff9ff',
 };
 
 const PALETTE = ['#7c8cff', '#ff8fab', '#5ed6a4', '#ffc93c', '#8f7bff', '#4fc3f7', '#ff9f6b'];
@@ -371,7 +520,7 @@ export function costumeForName(name = 'Sprite') {
   return artCostume(kind, color || undefined, name);
 }
 
-const BACKDROP_KINDS = ['sky', 'space', 'grass', 'sunset', 'night'];
+const BACKDROP_KINDS = ['sky', 'space', 'grass', 'sunset', 'night', 'neon'];
 
 export const BACKDROP_LABELS = {
   sky: 'Blue sky',
@@ -379,6 +528,7 @@ export const BACKDROP_LABELS = {
   grass: 'Green field',
   sunset: 'Sunset',
   night: 'Night city',
+  neon: 'Neon grid',
 };
 
 function stars(ctx, count, width, height) {
@@ -445,6 +595,62 @@ export function backdropCostume(kind = 'sky', color) {
     ctx.lineTo(w * 0.5, h);
     ctx.closePath();
     ctx.fill();
+  } else if (kind === 'neon') {
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, '#08020f');
+    grad.addColorStop(0.42, '#1a0733');
+    grad.addColorStop(0.5, '#3d0f5c');
+    grad.addColorStop(0.56, '#12051f');
+    grad.addColorStop(1, '#03010a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    // horizon glow
+    const halo = ctx.createRadialGradient(w / 2, h / 2, 8, w / 2, h / 2, w * 0.55);
+    halo.addColorStop(0, 'rgba(255,110,199,0.38)');
+    halo.addColorStop(0.4, 'rgba(110,249,255,0.10)');
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, h * 0.2, w, h * 0.6);
+    // ceiling grid
+    ctx.strokeStyle = 'rgba(110,249,255,0.16)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 12; i += 1) {
+      const x = i * 40;
+      ctx.beginPath();
+      ctx.moveTo(w / 2, h / 2);
+      ctx.lineTo(x, 0);
+      ctx.stroke();
+    }
+    for (let i = 1; i <= 4; i += 1) {
+      const y = h / 2 - i * i * 11;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    // floor grid
+    ctx.strokeStyle = 'rgba(255,110,199,0.30)';
+    for (let i = 0; i <= 16; i += 1) {
+      const x = i * 30;
+      ctx.beginPath();
+      ctx.moveTo(w / 2, h / 2);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    for (let i = 1; i <= 9; i += 1) {
+      const y = h / 2 + i * i * 3.4;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    // horizon line
+    ctx.strokeStyle = 'rgba(255,140,220,0.8)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
   } else if (kind === 'night') {
     const grad = ctx.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0, '#161b39');
@@ -498,6 +704,7 @@ export function backdropCostume(kind = 'sky', color) {
 export function randomBackdropFor(name = '') {
   const lower = name.toLowerCase();
   if (/space|star|alien|galaxy|rocket/.test(lower)) return backdropCostume('space');
+  if (/neon|cyber|synth|fps|shooter|arena/.test(lower)) return backdropCostume('neon');
   if (/night|dark|ghost|spooky/.test(lower)) return backdropCostume('night');
   if (/sunset|desert|warm/.test(lower)) return backdropCostume('sunset');
   if (/field|forest|grass|farm|garden/.test(lower)) return backdropCostume('grass');

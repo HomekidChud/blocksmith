@@ -318,6 +318,7 @@ class BlockWriter {
 
     if (block.opcode === 'procedures_definition') {
       const name = String(block.inputs && block.inputs.NAME || 'my block').trim() || 'my block';
+      const warp = block.inputs && block.inputs.WARP ? 'true' : 'false';
       const protoId = this.id();
       this.blocks[protoId] = {
         opcode: 'procedures_prototype',
@@ -334,7 +335,7 @@ class BlockWriter {
           argumentids: '[]',
           argumentnames: '[]',
           argumentdefaults: '[]',
-          warp: 'false',
+          warp,
         },
       };
       record.inputs.custom_block = [1, protoId];
@@ -629,6 +630,7 @@ function variableMonitors(project, variableIds) {
   const monitors = [];
   let row = 0;
   for (const [name, value] of Object.entries(project.stage.variables || {})) {
+    if (name.startsWith('_')) continue;
     monitors.push({
       id: variableIds[name] || md5(`var:${name}`).slice(0, 20),
       mode: 'default',

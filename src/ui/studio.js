@@ -54,6 +54,7 @@ export class Studio {
 
     this.canvas = document.getElementById('stage');
     this.runtime = new Runtime(this.canvas);
+    if (new URLSearchParams(window.location.search).has('debug')) window.__studio = this;
     this.runtime.onStateChange = (running) => this.showRunState(running);
 
     this.editor = new BlockEditor({
@@ -400,7 +401,15 @@ export class Studio {
     document.getElementById('stage-status').textContent = running ? 'running' : 'stopped';
     document.getElementById('stage-run').classList.toggle('active', running);
     const pad = document.getElementById('touch-pad');
-    if (pad) pad.hidden = !(running && this.keyboardProject);
+    if (pad) {
+      pad.hidden = !(running && this.keyboardProject);
+      const action = pad.querySelector('.pad-key.jump');
+      if (action) {
+        const label = this.project.actionLabel || 'Jump';
+        action.textContent = label;
+        action.setAttribute('aria-label', label);
+      }
+    }
   }
 
   // ---------------------------------------------------------- runtime settings
@@ -544,7 +553,7 @@ export class Studio {
     pad.querySelectorAll('.pad-key').forEach((button) => {
       button.addEventListener('pointerdown', (event) => {
         event.preventDefault();
-        button.setPointerCapture(event.pointerId);
+        try { button.setPointerCapture(event.pointerId); } catch { /* synthetic or cancelled pointer */ }
         this.runtime.setVirtualKey(button.dataset.key, true);
       });
       button.addEventListener('pointerup', () => release(button));
@@ -669,6 +678,13 @@ export class Studio {
       this.refreshAll();
       this.scheduleSave();
       this.toast('Fresh project. Ready when you are.');
+      return;
+    }
+    if (action === 'demo-fps') {
+      const { fpsGame } = await import('../core/fps.js');
+      await this.loadSpec(fpsGame());
+      await this.run();
+      this.toast('Neon Breach is live. Arrows move, space fires.');
       return;
     }
     if (action === 'save-json') {

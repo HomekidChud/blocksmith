@@ -427,7 +427,10 @@ export const BLOCK_DEFS = {
   // ------------------------------------------------------- custom blocks
   procedures_definition: {
     cat: 'control', shape: 'hat', text: 'define {NAME}',
-    inputs: { NAME: { type: 'text', default: 'my block', primitive: 10 } },
+    inputs: {
+      NAME: { type: 'text', default: 'my block', primitive: 10 },
+      WARP: { type: 'checkbox', default: false },
+    },
   },
   procedures_call: {
     cat: 'control', shape: 'stack', text: 'call {NAME}',

@@ -107,12 +107,18 @@ export class Runtime {
   bindInput() {
     window.addEventListener('keydown', (event) => {
       if (this.typing(event.target)) return;
+      if (this.running && [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+        event.preventDefault();
+      }
       const name = event.key.length === 1 ? event.key.toLowerCase() : event.key;
       const fresh = !this.keys.has(name);
       this.keys.add(name);
       if (fresh && this.running) this.spawnKey(name);
     });
     window.addEventListener('keyup', (event) => {
+      if (this.running && [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+        event.preventDefault();
+      }
       this.keys.delete(event.key.length === 1 ? event.key.toLowerCase() : event.key);
     });
     const track = (clientX, clientY) => {
@@ -397,6 +403,31 @@ export class Runtime {
     return state;
   }
 
+  penStroke(sprite, fromX, fromY, toX, toY) {
+    const state = this.penStates.get(sprite);
+    if (!state || !state.down) return;
+    if (state.lastX == null || state.lastY == null) {
+      state.lastX = toX;
+      state.lastY = toY;
+      return;
+    }
+    const x1 = STAGE_W / 2 + fromX;
+    const y1 = STAGE_H / 2 - fromY;
+    const x2 = STAGE_W / 2 + toX;
+    const y2 = STAGE_H / 2 - toY;
+    if (Math.abs(x2 - x1) < 0.01 && Math.abs(y2 - y1) < 0.01) return;
+    this.penCtx.strokeStyle = state.color;
+    this.penCtx.lineWidth = state.size;
+    this.penCtx.lineCap = 'round';
+    this.penCtx.lineJoin = 'round';
+    this.penCtx.beginPath();
+    this.penCtx.moveTo(x1, y1);
+    this.penCtx.lineTo(x2, y2);
+    this.penCtx.stroke();
+    state.lastX = toX;
+    state.lastY = toY;
+  }
+
   updatePen() {
     if (!this.project) return;
     const targets = [...this.project.sprites, ...this.clones];
@@ -539,7 +570,7 @@ export class Runtime {
   }
 
   drawMonitors(ctx) {
-    const vars = Object.entries(this.project.stage.variables || {});
+    const vars = Object.entries(this.project.stage.variables || {}).filter(([name]) => !name.startsWith('_'));
     if (!vars.length) return;
     ctx.save();
     ctx.font = '600 12px Nunito, system-ui, sans-serif';
@@ -585,6 +616,7 @@ class Thread {
     this.gen = this.run();
     this.started = false;
     this.callDepth = 0;
+    this.warpDepth = 0;
   }
 
   tick(scope, now) {
@@ -629,10 +661,13 @@ class Thread {
         String(first.inputs && first.inputs.NAME || '').trim() === wanted;
     });
     if (!script) return;
+    const warp = Boolean(script[0].inputs && script[0].inputs.WARP);
     this.callDepth += 1;
+    if (warp) this.warpDepth += 1;
     try {
       yield* this.execSequence(script.slice(1));
     } finally {
+      if (warp) this.warpDepth -= 1;
       this.callDepth -= 1;
     }
   }
@@ -668,8 +703,11 @@ class Thread {
       case 'motion_movesteps': {
         const steps = this.number(block.inputs.STEPS, scope);
         const radians = ((sprite.direction - 90) * Math.PI) / 180;
+        const fromX = sprite.x;
+        const fromY = sprite.y;
         sprite.x += Math.cos(radians) * steps;
         sprite.y += Math.sin(radians) * steps;
+        runtime.penStroke(sprite, fromX, fromY, sprite.x, sprite.y);
         return;
       }
       case 'motion_turnright':
@@ -678,22 +716,42 @@ class Thread {
       case 'motion_turnleft':
         sprite.direction = wrapDirection(sprite.direction - this.number(block.inputs.DEGREES, scope));
         return;
-      case 'motion_gotoxy':
+      case 'motion_gotoxy': {
+        const fromX = sprite.x;
+        const fromY = sprite.y;
         sprite.x = this.number(block.inputs.X, scope);
         sprite.y = this.number(block.inputs.Y, scope);
+        runtime.penStroke(sprite, fromX, fromY, sprite.x, sprite.y);
         return;
-      case 'motion_setx':
+      }
+      case 'motion_setx': {
+        const fromX = sprite.x;
+        const fromY = sprite.y;
         sprite.x = this.number(block.inputs.X, scope);
+        runtime.penStroke(sprite, fromX, fromY, sprite.x, sprite.y);
         return;
-      case 'motion_sety':
+      }
+      case 'motion_sety': {
+        const fromX = sprite.x;
+        const fromY = sprite.y;
         sprite.y = this.number(block.inputs.Y, scope);
+        runtime.penStroke(sprite, fromX, fromY, sprite.x, sprite.y);
         return;
-      case 'motion_changexby':
+      }
+      case 'motion_changexby': {
+        const fromX = sprite.x;
+        const fromY = sprite.y;
         sprite.x += this.number(block.inputs.DX, scope);
+        runtime.penStroke(sprite, fromX, fromY, sprite.x, sprite.y);
         return;
-      case 'motion_changeyby':
+      }
+      case 'motion_changeyby': {
+        const fromX = sprite.x;
+        const fromY = sprite.y;
         sprite.y += this.number(block.inputs.DY, scope);
+        runtime.penStroke(sprite, fromX, fromY, sprite.x, sprite.y);
         return;
+      }
       case 'motion_pointindirection':
         sprite.direction = wrapDirection(this.number(block.inputs.DIRECTION, scope));
         return;
@@ -791,7 +849,7 @@ class Thread {
         const times = Math.floor(this.number(block.inputs.TIMES, scope));
         for (let i = 0; i < times; i += 1) {
           yield* this.execSequence(block.substacks.SUBSTACK);
-          yield 'frame';
+          if (!this.warpDepth) yield 'frame';
         }
         return;
       }
@@ -799,7 +857,7 @@ class Thread {
         let guard = 0;
         while (runtime.running && guard < 100000) {
           yield* this.execSequence(block.substacks.SUBSTACK);
-          yield 'frame';
+          if (!this.warpDepth) yield 'frame';
           guard += 1;
         }
         return;
@@ -819,7 +877,7 @@ class Thread {
         let guard = 0;
         while (runtime.running && !this.truth(block.inputs.CONDITION, scope) && guard < 100000) {
           yield* this.execSequence(block.substacks.SUBSTACK);
-          yield 'frame';
+          if (!this.warpDepth) yield 'frame';
           guard += 1;
         }
         return;
