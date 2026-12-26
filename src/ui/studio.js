@@ -76,6 +76,7 @@ export class Studio {
     this.bindChrome();
     this.bindStage();
     this.bindNames();
+    this.bindRuntimeSettings();
     this.bindMobile();
     this.refreshAll();
     if (this.user && !this.user.guest) this.save();
@@ -400,6 +401,29 @@ export class Studio {
     document.getElementById('stage-run').classList.toggle('active', running);
     const pad = document.getElementById('touch-pad');
     if (pad) pad.hidden = !(running && this.keyboardProject);
+  }
+
+  // ---------------------------------------------------------- runtime settings
+  bindRuntimeSettings() {
+    const modal = document.getElementById('runtime-modal');
+    document.getElementById('btn-runtime-settings').addEventListener('click', () => {
+      const settings = this.project.runtime || {};
+      document.getElementById('setting-fps').checked = settings.fps === 60;
+      document.getElementById('setting-clones').value = settings.cloneLimit == null ? 300 : settings.cloneLimit;
+      modal.hidden = false;
+    });
+    document.getElementById('runtime-save').addEventListener('click', () => {
+      const fps = document.getElementById('setting-fps').checked ? 60 : 30;
+      const raw = Number(document.getElementById('setting-clones').value);
+      const cloneLimit = Number.isFinite(raw) ? Math.max(0, Math.min(10000, Math.round(raw))) : 300;
+      this.project.runtime = { ...(this.project.runtime || {}), fps, cloneLimit };
+      document.getElementById('setting-clones').value = cloneLimit;
+      modal.hidden = true;
+      this.scheduleSave();
+      const limitText = cloneLimit === 0 ? 'no clone limit' : `${cloneLimit} clones max`;
+      const when = this.runtime.running ? ' Press the green flag again to apply it.' : '';
+      this.toast(`Runtime saved: ${fps} FPS, ${limitText}.${when}`);
+    });
   }
 
   // ------------------------------------------------------- variables and lists

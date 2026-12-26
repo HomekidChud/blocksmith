@@ -533,6 +533,7 @@ export function blankProject(name = 'Untitled game') {
       lists: {},
     },
     sprites: [],
+    runtime: { fps: 30, cloneLimit: 300 },
     createdAt: Date.now(),
   };
 }

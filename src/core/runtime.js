@@ -1,4 +1,4 @@
-// Runs a project: threads for every hat block, a 30fps stage renderer,
+// Runs a project: threads for every hat block, a 30 or 60fps stage renderer,
 // collision tests and keyboard/mouse sensing. The block tree is interpreted
 // directly, so no compilation step sits between the blocks and the stage.
 
@@ -97,6 +97,9 @@ export class Runtime {
     this.raf = 0;
     this.last = 0;
     this.accumulator = 0;
+    this.fps = 30;
+    this.stepSeconds = 1 / 30;
+    this.cloneLimit = 300;
     this.onStateChange = null;
     this.bindInput();
   }
@@ -152,6 +155,12 @@ export class Runtime {
   start(project) {
     this.stop();
     this.project = project;
+    this.fps = project.runtime && project.runtime.fps === 60 ? 60 : 30;
+    this.stepSeconds = 1 / this.fps;
+    const requestedLimit = project.runtime ? Number(project.runtime.cloneLimit) : 300;
+    this.cloneLimit = requestedLimit === 0
+      ? Infinity
+      : (Number.isFinite(requestedLimit) && requestedLimit > 0 ? Math.floor(requestedLimit) : 300);
     this.running = true;
     this.bubbles.clear();
     this.clones = [];
@@ -245,7 +254,7 @@ export class Runtime {
 
   /** Make a runtime copy of a sprite, sharing costumes and scripts. */
   createClone(source) {
-    if (!source || this.clones.length >= 300) return null;
+    if (!source || this.clones.length >= this.cloneLimit) return null;
     const clone = {
       isClone: true,
       name: source.name,
@@ -308,7 +317,7 @@ export class Runtime {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.accumulator += dt;
-    const step = 1 / 30;
+    const step = this.stepSeconds;
     let guard = 0;
     while (this.accumulator >= step && guard < 4) {
       this.step();

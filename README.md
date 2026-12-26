@@ -48,6 +48,9 @@ Any static host works (GitHub Pages, Netlify, nginx, S3). No build step.
 - **Stage** — 480×360 Scratch coordinate stage with a 30 fps runtime, keyboard and mouse
   sensing, collisions (sprites, edge and mouse pointer), clones, speech bubbles and variable
   monitors.
+- **Runtime settings** — a gear on the stage switches the project between Scratch's 30 FPS
+  and 60 FPS, and sets a clone limit anywhere from 1 to 10,000, or 0 for no limit. The default
+  is Scratch's 300. Both settings save with the project and apply on the next green flag.
 - **Phone and tablet studio** — a Code/Stage tab layout for screens up to 1024px, a slide-up
   block drawer, larger touch targets, a horizontally scrolling sprite strip, landscape
   fitting, and an on-screen pad that feeds the same key state as a keyboard when a project
