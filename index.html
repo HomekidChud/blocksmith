@@ -246,6 +246,26 @@
   </div>
 </div>
 
+<div class="modal" id="name-modal" hidden>
+  <form class="modal-card" id="name-form" role="dialog" aria-modal="true" aria-label="Name your item">
+    <header class="modal-head">
+      <div><h2 id="name-title">New item</h2><p id="name-hint">Give it a clear name.</p></div>
+      <button type="button" class="icon-btn" data-close-modal aria-label="Close">×</button>
+    </header>
+    <div class="modal-body">
+      <label class="field-block">
+        <span id="name-label">Name</span>
+        <input id="name-input" type="text" autocomplete="off" spellcheck="false" maxlength="40" />
+      </label>
+      <p class="name-error" id="name-error" role="alert" hidden></p>
+    </div>
+    <div class="name-actions">
+      <button type="button" class="btn ghost" data-close-modal>Cancel</button>
+      <button type="submit" class="btn primary">Create</button>
+    </div>
+  </form>
+</div>
+
 <div class="modal" id="export-modal" hidden>
   <div class="modal-card" role="dialog" aria-modal="true" aria-label="Export project">
     <header class="modal-head">

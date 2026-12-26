@@ -316,6 +316,43 @@ class BlockWriter {
     this.blocks[id] = record;
     if (!def) return id;
 
+    if (block.opcode === 'procedures_definition') {
+      const name = String(block.inputs && block.inputs.NAME || 'my block').trim() || 'my block';
+      const protoId = this.id();
+      this.blocks[protoId] = {
+        opcode: 'procedures_prototype',
+        next: null,
+        parent: id,
+        inputs: {},
+        fields: {},
+        shadow: true,
+        topLevel: false,
+        mutation: {
+          tagName: 'mutation',
+          children: [],
+          proccode: name,
+          argumentids: '[]',
+          argumentnames: '[]',
+          argumentdefaults: '[]',
+          warp: 'false',
+        },
+      };
+      record.inputs.custom_block = [1, protoId];
+      return id;
+    }
+
+    if (block.opcode === 'procedures_call') {
+      const name = String(block.inputs && block.inputs.NAME || 'my block').trim() || 'my block';
+      record.mutation = {
+        tagName: 'mutation',
+        children: [],
+        proccode: name,
+        argumentids: '[]',
+        warp: 'false',
+      };
+      return id;
+    }
+
     for (const [name, spec] of Object.entries(def.inputs || {})) {
       const value = block.inputs ? block.inputs[name] : spec.default;
       if (spec.type === 'dropdown' && spec.source === 'variables') {
@@ -325,6 +362,11 @@ class BlockWriter {
       }
       if ((block.opcode === 'event_broadcast' || block.opcode === 'event_broadcastandwait') && name === 'MESSAGE') {
         record.inputs.BROADCAST_INPUT = [1, this.menuShadow(block.opcode, name, value, id)];
+        continue;
+      }
+      if (spec.type === 'dropdown' && spec.source === 'lists') {
+        const listId = md5(`list:${value}`).slice(0, 20);
+        record.fields.LIST = [String(value), listId];
         continue;
       }
       if (isFieldMenu(block.opcode, name)) {
@@ -420,6 +462,7 @@ function reporterShadow(spec) {
 }
 
 function primitiveFor(spec, value) {
+  if (spec.type === 'color') return [9, String(value || spec.default || '#4c97ff')];
   const primitive = spec.primitive || (spec.type === 'number' ? 4 : 10);
   const text = spec.type === 'number' ? String(value === '' ? 0 : value) : String(value);
   return [primitive, text];
@@ -492,6 +535,12 @@ async function targetJson(project, sprite, layerOrder, assets, variableIds) {
       target.variables[id] = [name, value];
     }
     target.broadcasts = collectBroadcasts(project);
+    const listNames = collectListNames(project);
+    for (const name of listNames) {
+      const id = md5(`list:${name}`).slice(0, 20);
+      const values = (project.stage.lists && project.stage.lists[name]) || [];
+      target.lists[id] = [name, values.slice()];
+    }
     target.tempo = 60;
     target.videoTransparency = 50;
     target.videoState = 'on';
@@ -533,6 +582,32 @@ function collectBroadcasts(project) {
     for (const script of sprite.scripts || []) walkBlocks(script, visit);
   }
   for (const script of (project.stage && project.stage.scripts) || []) walkBlocks(script, visit);
+  return found;
+}
+
+/** List names from the project plus any used by a block, so exports stay valid. */
+function collectListNames(project) {
+  const names = new Set(Object.keys((project.stage && project.stage.lists) || {}));
+  const visit = (block) => {
+    if (!block || !block.opcode || !block.opcode.startsWith('data_')) return;
+    const list = block.inputs && block.inputs.LIST;
+    if (typeof list === 'string' && list) names.add(list);
+  };
+  for (const sprite of project.sprites || []) {
+    for (const script of sprite.scripts || []) walkBlocks(script, visit);
+  }
+  for (const script of (project.stage && project.stage.scripts) || []) walkBlocks(script, visit);
+  return [...names];
+}
+
+function usesPen(project) {
+  let found = false;
+  const visit = (block) => {
+    if (block && block.opcode && block.opcode.startsWith('pen_')) found = true;
+  };
+  for (const sprite of project.sprites || []) {
+    for (const script of sprite.scripts || []) walkBlocks(script, visit);
+  }
   return found;
 }
 
@@ -594,6 +669,7 @@ export async function buildSb3(project) {
     targets.push(await targetJson(project, project.sprites[i], i + 1, assets, variableIds));
   }
   const json = baseProject(targets);
+  json.extensions = usesPen(project) ? ['pen'] : [];
   json.monitors = variableMonitors(project, variableIds);
   const entries = [{ name: 'project.json', data: encoder.encode(JSON.stringify(json)) }];
   for (const asset of assets) {

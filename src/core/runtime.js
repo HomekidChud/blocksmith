@@ -42,6 +42,13 @@ export function cacheImage(src, img) {
 class Scope {
   constructor(project) {
     this.vars = project.stage.variables;
+    if (!project.stage.lists) project.stage.lists = {};
+    this.lists = project.stage.lists;
+  }
+
+  list(name) {
+    if (!Object.prototype.hasOwnProperty.call(this.lists, name)) this.lists[name] = [];
+    return this.lists[name];
   }
 
   get(name) {
@@ -69,6 +76,11 @@ export class Runtime {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+    this.penCanvas = document.createElement('canvas');
+    this.penCanvas.width = STAGE_W;
+    this.penCanvas.height = STAGE_H;
+    this.penCtx = this.penCanvas.getContext('2d');
+    this.penStates = new Map();
     this.project = null;
     this.threads = [];
     this.running = false;
@@ -78,6 +90,8 @@ export class Runtime {
     this.images = new Map();
     this.bubbles = new Map();
     this.clones = [];
+    this.penStates.clear();
+    this.penCtx.clearRect(0, 0, STAGE_W, STAGE_H);
     this.timerStart = performance.now();
     this.scope = null;
     this.raf = 0;
@@ -141,6 +155,8 @@ export class Runtime {
     this.running = true;
     this.bubbles.clear();
     this.clones = [];
+    this.penStates.clear();
+    this.penCtx.clearRect(0, 0, STAGE_W, STAGE_H);
     this.timerStart = performance.now();
     for (const name of Object.keys(project.stage.variables)) {
       if (project.stage.variables[name] === '' || project.stage.variables[name] == null) {
@@ -252,6 +268,7 @@ export class Runtime {
 
   removeClone(clone) {
     this.clones = this.clones.filter((c) => c !== clone);
+    this.penStates.delete(clone);
     for (const thread of this.threads) {
       if (thread.sprite === clone) thread.done = true;
     }
@@ -309,6 +326,7 @@ export class Runtime {
       thread.tick(scope, performance.now());
     }
     this.threads = this.threads.filter((t) => !t.done);
+    this.updatePen();
     for (const [sprite, bubble] of this.bubbles) {
       if (bubble.until && performance.now() > bubble.until) this.bubbles.delete(sprite);
     }
@@ -360,6 +378,53 @@ export class Runtime {
     return false;
   }
 
+  // ------------------------------------------------------------------ pen
+  penFor(sprite) {
+    let state = this.penStates.get(sprite);
+    if (!state) {
+      state = { down: false, color: '#4c97ff', size: 4, lastX: sprite.x, lastY: sprite.y };
+      this.penStates.set(sprite, state);
+    }
+    return state;
+  }
+
+  updatePen() {
+    if (!this.project) return;
+    const targets = [...this.project.sprites, ...this.clones];
+    for (const sprite of targets) {
+      const state = this.penStates.get(sprite);
+      if (!state || !state.down) continue;
+      const x = STAGE_W / 2 + sprite.x;
+      const y = STAGE_H / 2 - sprite.y;
+      if (state.lastX == null || state.lastY == null) {
+        state.lastX = sprite.x;
+        state.lastY = sprite.y;
+        continue;
+      }
+      const lastX = STAGE_W / 2 + state.lastX;
+      const lastY = STAGE_H / 2 - state.lastY;
+      if (Math.abs(x - lastX) > 0.01 || Math.abs(y - lastY) > 0.01) {
+        this.penCtx.strokeStyle = state.color;
+        this.penCtx.lineWidth = state.size;
+        this.penCtx.lineCap = 'round';
+        this.penCtx.lineJoin = 'round';
+        this.penCtx.beginPath();
+        this.penCtx.moveTo(lastX, lastY);
+        this.penCtx.lineTo(x, y);
+        this.penCtx.stroke();
+      }
+      state.lastX = sprite.x;
+      state.lastY = sprite.y;
+    }
+  }
+
+  stamp(sprite) {
+    const wasVisible = sprite.visible;
+    sprite.visible = true;
+    this.drawSprite(this.penCtx, sprite);
+    sprite.visible = wasVisible;
+  }
+
   // --------------------------------------------------------------- drawing
   draw() {
     const ctx = this.ctx;
@@ -369,6 +434,7 @@ export class Runtime {
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
     if (this.project) {
       this.drawBackdrop(ctx);
+      ctx.drawImage(this.penCanvas, 0, 0);
       for (const sprite of this.project.sprites) this.drawSprite(ctx, sprite);
       for (const clone of this.clones) this.drawSprite(ctx, clone);
       this.drawBubbles(ctx);
@@ -509,6 +575,7 @@ class Thread {
     this.waitUntil = 0;
     this.gen = this.run();
     this.started = false;
+    this.callDepth = 0;
   }
 
   tick(scope, now) {
@@ -540,6 +607,24 @@ class Thread {
   *execSequence(blocks) {
     for (const block of blocks || []) {
       yield* this.execBlock(block);
+    }
+  }
+
+  /** Run a parameterless custom block defined in this sprite. */
+  *runProcedure(name) {
+    if (this.callDepth > 64) return;
+    const wanted = String(name).trim();
+    const script = (this.sprite.scripts || []).find((entry) => {
+      const first = entry[0];
+      return first && first.opcode === 'procedures_definition' &&
+        String(first.inputs && first.inputs.NAME || '').trim() === wanted;
+    });
+    if (!script) return;
+    this.callDepth += 1;
+    try {
+      yield* this.execSequence(script.slice(1));
+    } finally {
+      this.callDepth -= 1;
     }
   }
 
@@ -781,6 +866,66 @@ class Thread {
       case 'sensing_resettimer':
         runtime.timerStart = performance.now();
         return;
+      case 'pen_clear':
+        runtime.penCtx.clearRect(0, 0, STAGE_W, STAGE_H);
+        for (const state of runtime.penStates.values()) {
+          state.lastX = null;
+          state.lastY = null;
+        }
+        return;
+      case 'pen_penDown': {
+        const state = runtime.penFor(sprite);
+        state.down = true;
+        state.lastX = sprite.x;
+        state.lastY = sprite.y;
+        return;
+      }
+      case 'pen_penUp':
+        runtime.penFor(sprite).down = false;
+        return;
+      case 'pen_setPenColorToColor':
+        runtime.penFor(sprite).color = String(this.value(block.inputs.COLOR, scope) || '#4c97ff');
+        return;
+      case 'pen_setPenSizeTo':
+        runtime.penFor(sprite).size = Math.max(1, this.number(block.inputs.SIZE, scope));
+        return;
+      case 'pen_stamp':
+        runtime.stamp(sprite);
+        return;
+      case 'data_addtolist': {
+        const list = scope.list(String(this.value(block.inputs.LIST, scope)));
+        list.push(this.value(block.inputs.ITEM, scope));
+        return;
+      }
+      case 'data_deletealloflist':
+        scope.list(String(this.value(block.inputs.LIST, scope))).length = 0;
+        return;
+      case 'data_deleteoflist': {
+        const list = scope.list(String(this.value(block.inputs.LIST, scope)));
+        const raw = this.value(block.inputs.INDEX, scope);
+        if (String(raw) === 'all') list.length = 0;
+        else {
+          const index = listIndex(raw, list.length);
+          if (index >= 1) list.splice(index - 1, 1);
+        }
+        return;
+      }
+      case 'data_insertatlist': {
+        const list = scope.list(String(this.value(block.inputs.LIST, scope)));
+        const index = listIndex(this.value(block.inputs.INDEX, scope), list.length, true);
+        list.splice(Math.max(0, index - 1), 0, this.value(block.inputs.ITEM, scope));
+        return;
+      }
+      case 'data_replaceitemoflist': {
+        const list = scope.list(String(this.value(block.inputs.LIST, scope)));
+        const index = listIndex(this.value(block.inputs.INDEX, scope), list.length);
+        if (index >= 1 && index <= list.length) list[index - 1] = this.value(block.inputs.ITEM, scope);
+        return;
+      }
+      case 'procedures_call': {
+        yield* this.runProcedure(String(this.value(block.inputs.NAME, scope)));
+        return;
+      }
       case 'data_setvariableto': {
         scope.set(this.value(block.inputs.VARIABLE, scope), this.value(block.inputs.VALUE, scope));
         return;
@@ -883,6 +1028,26 @@ class Thread {
       case 'operator_contains':
         return String(this.value(block.inputs.STRING1, scope)).toLowerCase()
           .includes(String(this.value(block.inputs.STRING2, scope)).toLowerCase());
+      case 'data_itemoflist': {
+        const list = scope.list(String(this.value(block.inputs.LIST, scope)));
+        const index = listIndex(this.value(block.inputs.INDEX, scope), list.length);
+        return index >= 1 && index <= list.length ? list[index - 1] : '';
+      }
+      case 'data_itemnumoflist': {
+        const list = scope.list(String(this.value(block.inputs.LIST, scope)));
+        const item = this.value(block.inputs.ITEM, scope);
+        for (let i = 0; i < list.length; i += 1) {
+          if (compare(list[i], item) === 0) return i + 1;
+        }
+        return 0;
+      }
+      case 'data_lengthoflist':
+        return scope.list(String(this.value(block.inputs.LIST, scope))).length;
+      case 'data_listcontainsitem': {
+        const list = scope.list(String(this.value(block.inputs.LIST, scope)));
+        const item = this.value(block.inputs.ITEM, scope);
+        return list.some((entry) => compare(entry, item) === 0);
+      }
       case 'sensing_timer':
         return (performance.now() - runtime.timerStart) / 1000;
       case 'sensing_mousedown':
@@ -912,6 +1077,16 @@ class Thread {
         return 0;
     }
   }
+}
+
+function listIndex(raw, length, allowAppend) {
+  const text = String(raw).trim().toLowerCase();
+  if (text === 'last') return length;
+  if (text === 'random' || text === 'any') return Math.floor(Math.random() * length) + 1;
+  const n = Math.trunc(Number(raw));
+  if (!Number.isFinite(n)) return 0;
+  if (allowAppend) return Math.max(1, Math.min(length + 1, n));
+  return Math.max(1, Math.min(length, n));
 }
 
 function compare(a, b) {

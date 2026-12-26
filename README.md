@@ -32,14 +32,19 @@ Any static host works (GitHub Pages, Netlify, nginx, S3). No build step.
 - **AI builder** — pick Anthropic, OpenAI, Google or OpenRouter, paste a key, describe a game.
   The model returns a JSON game spec that is validated block by block before it touches the
   project. "Build instantly" uses the built-in templates with no key at all.
-- **Block editor** — 70 Scratch blocks across motion, looks, events, control, sensing,
-  operators and variables. Drag from the palette, nest C-blocks, drop reporters into slots,
-  and use dropdowns for keys, costumes, backdrops, sprites and maths functions.
+- **Block editor** — 87 Scratch blocks across motion, looks, events, control, sensing,
+  operators, variables, lists and the pen extension. Drag from the palette, nest C-blocks,
+  drop reporters into slots, and use dropdowns for keys, costumes, backdrops, sprites, lists,
+  custom blocks and maths functions.
 - **Game-ready blocks** — clones (`create clone of`, `when I start as a clone`, `delete this
   clone`), broadcasts, `repeat until`, `wait until`, `stop`, a timer, `distance to`, `glide`,
   backdrop switching, front/back layers, mouse-down sensing, and the mod/round/maths and
   join/letter/length/contains operators. That is enough for scrolling platformers, shooters,
   clickers and multi-sprite games without leaving the studio.
+- **Lists, custom blocks and pen** — make named lists and variables right in the palette,
+  then add, insert, replace, delete, search and measure items. Define your own block under
+  Control and call it by name from anywhere in the sprite. The pen extension draws on the
+  stage with colour and size controls, stamping and a one-tap erase.
 - **Stage** — 480×360 Scratch coordinate stage with a 30 fps runtime, keyboard and mouse
   sensing, collisions (sprites, edge and mouse pointer), clones, speech bubbles and variable
   monitors.
@@ -55,7 +60,8 @@ Any static host works (GitHub Pages, Netlify, nginx, S3). No build step.
   points at the Scratch export.
 - **Export** — `.sb3` projects, single-sprite `.sprite3` files and stage PNGs. Costumes are
   packed as PNG assets with matching MD5 filenames and Scratch-native block JSON, including
-  menu shadows, broadcast ids and the `control_stop` mutation.
+  menu shadows, broadcast ids, list fields, the `control_stop` mutation, custom-block
+  prototypes and the pen extension flag.
 
 ## Where to get an API key
 

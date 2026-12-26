@@ -344,6 +344,8 @@ kbd {
 .cat-sensing { --block-color: #5cb1d6; color: #06283a; }
 .cat-operators { --block-color: #59c059; }
 .cat-variables { --block-color: #ff8c1a; color: #3a1f00; }
+.cat-lists { --block-color: #ff661a; color: #3a1a00; }
+.cat-pen { --block-color: #0fbd8c; }
 
 .block-head {
   display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
@@ -990,3 +992,23 @@ body.dragging-block .block-head { cursor: grabbing; }
   .pad-key { width: 40px; height: 40px; }
   .pad-key.jump { height: 34px; }
 }
+
+/* --------------------------------------------------- lists, pen, custom blocks */
+.palette-add-row { padding: 4px 0 2px; }
+.palette-add {
+  width: 100%; min-height: 34px; border-radius: 9px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.06); border: 1px dashed rgba(255, 255, 255, 0.25);
+  color: var(--text); font-family: var(--font); font-weight: 800; font-size: 12px;
+}
+.palette-add:hover { background: rgba(255, 255, 255, 0.12); border-style: solid; }
+.palette-add:active { transform: scale(0.99); }
+.slot-color { padding: 0; }
+.field.color {
+  width: 30px; height: 22px; min-width: 30px; padding: 0; border: 1px solid rgba(0, 0, 0, 0.3);
+  border-radius: 6px; background: transparent; cursor: pointer;
+}
+.field.color::-webkit-color-swatch-wrapper { padding: 2px; }
+.field.color::-webkit-color-swatch { border: 0; border-radius: 4px; }
+.name-actions { display: flex; gap: 8px; padding: 0 20px 20px; }
+.name-actions .btn { flex: 1; }
+.name-error { color: #ff9a9a; font-size: 12.5px; font-weight: 700; margin-top: 8px; }

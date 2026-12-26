@@ -75,6 +75,7 @@ export class Studio {
 
     this.bindChrome();
     this.bindStage();
+    this.bindNames();
     this.bindMobile();
     this.refreshAll();
     if (this.user && !this.user.guest) this.save();
@@ -399,6 +400,90 @@ export class Studio {
     document.getElementById('stage-run').classList.toggle('active', running);
     const pad = document.getElementById('touch-pad');
     if (pad) pad.hidden = !(running && this.keyboardProject);
+  }
+
+  // ------------------------------------------------------- variables and lists
+  bindNames() {
+    this.nameModal = document.getElementById('name-modal');
+    this.nameForm = document.getElementById('name-form');
+    this.nameInput = document.getElementById('name-input');
+    this.nameError = document.getElementById('name-error');
+    this.nameSubmit = null;
+
+    this.nameForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const name = this.nameInput.value.trim();
+      this.nameError.hidden = true;
+      if (!name) {
+        this.nameError.textContent = 'Type a name first.';
+        this.nameError.hidden = false;
+        return;
+      }
+      const problem = this.nameSubmit ? this.nameSubmit(name) : null;
+      if (problem) {
+        this.nameError.textContent = problem;
+        this.nameError.hidden = false;
+        return;
+      }
+      this.nameModal.hidden = true;
+      this.nameSubmit = null;
+    });
+
+    document.getElementById('palette').addEventListener('click', (event) => {
+      const addVariable = event.target.closest('[data-add-variable]');
+      const addList = event.target.closest('[data-add-list]');
+      if (!addVariable && !addList) return;
+      event.preventDefault();
+      this.openNameModal(addVariable ? {
+        title: 'New variable',
+        hint: 'Variables hold one value, like a score or speed.',
+        label: 'Variable name',
+        value: 'my variable',
+        onSubmit: (name) => {
+          if (Object.prototype.hasOwnProperty.call(this.project.stage.variables, name)) {
+            return 'That variable already exists.';
+          }
+          this.project.stage.variables[name] = 0;
+          this.afterDataChange(`Variable ${name} created.`);
+          return null;
+        },
+      } : {
+        title: 'New list',
+        hint: 'Lists hold many values in order, like an inventory.',
+        label: 'List name',
+        value: 'my list',
+        onSubmit: (name) => {
+          if (!this.project.stage.lists) this.project.stage.lists = {};
+          if (Object.prototype.hasOwnProperty.call(this.project.stage.lists, name)) {
+            return 'That list already exists.';
+          }
+          this.project.stage.lists[name] = [];
+          this.afterDataChange(`List ${name} created.`);
+          return null;
+        },
+      });
+    });
+  }
+
+  openNameModal({ title, hint, label, value, onSubmit }) {
+    document.getElementById('name-title').textContent = title;
+    document.getElementById('name-hint').textContent = hint;
+    document.getElementById('name-label').textContent = label;
+    this.nameInput.value = value || '';
+    this.nameError.hidden = true;
+    this.nameSubmit = onSubmit;
+    this.nameModal.hidden = false;
+    window.setTimeout(() => {
+      this.nameInput.focus();
+      this.nameInput.select();
+    }, 30);
+  }
+
+  afterDataChange(message) {
+    this.editor.renderPalette();
+    this.scheduleSave();
+    this.updateStatus();
+    this.toast(message);
   }
 
   // ------------------------------------------------------------------ mobile

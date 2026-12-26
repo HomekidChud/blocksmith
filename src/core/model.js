@@ -9,6 +9,8 @@ export const CATEGORIES = [
   { id: 'sensing', name: 'Sensing', color: '#5cb1d6' },
   { id: 'operators', name: 'Operators', color: '#59c059' },
   { id: 'variables', name: 'Variables', color: '#ff8c1a' },
+  { id: 'lists', name: 'Lists', color: '#ff661a' },
+  { id: 'pen', name: 'Pen', color: '#0fbd8c' },
 ];
 
 export const KEY_OPTIONS = [
@@ -347,6 +349,91 @@ export const BLOCK_DEFS = {
     },
   },
 
+  // ---------------------------------------------------------------- lists
+  data_addtolist: {
+    cat: 'lists', shape: 'stack', text: 'add {ITEM} to {LIST}',
+    inputs: {
+      ITEM: { type: 'text', default: 'thing', primitive: 10 },
+      LIST: { type: 'dropdown', source: 'lists', default: 'list' },
+    },
+  },
+  data_deleteoflist: {
+    cat: 'lists', shape: 'stack', text: 'delete {INDEX} of {LIST}',
+    inputs: {
+      INDEX: { type: 'number', default: 1, primitive: 7 },
+      LIST: { type: 'dropdown', source: 'lists', default: 'list' },
+    },
+  },
+  data_deletealloflist: {
+    cat: 'lists', shape: 'stack', text: 'delete all of {LIST}',
+    inputs: { LIST: { type: 'dropdown', source: 'lists', default: 'list' } },
+  },
+  data_insertatlist: {
+    cat: 'lists', shape: 'stack', text: 'insert {ITEM} at {INDEX} of {LIST}',
+    inputs: {
+      ITEM: { type: 'text', default: 'thing', primitive: 10 },
+      INDEX: { type: 'number', default: 1, primitive: 7 },
+      LIST: { type: 'dropdown', source: 'lists', default: 'list' },
+    },
+  },
+  data_replaceitemoflist: {
+    cat: 'lists', shape: 'stack', text: 'replace item {INDEX} of {LIST} with {ITEM}',
+    inputs: {
+      INDEX: { type: 'number', default: 1, primitive: 7 },
+      LIST: { type: 'dropdown', source: 'lists', default: 'list' },
+      ITEM: { type: 'text', default: 'thing', primitive: 10 },
+    },
+  },
+  data_itemoflist: {
+    cat: 'lists', shape: 'reporter', text: 'item {INDEX} of {LIST}', inline: true,
+    inputs: {
+      INDEX: { type: 'number', default: 1, primitive: 7 },
+      LIST: { type: 'dropdown', source: 'lists', default: 'list' },
+    },
+  },
+  data_itemnumoflist: {
+    cat: 'lists', shape: 'reporter', text: 'item number of {ITEM} in {LIST}', inline: true,
+    inputs: {
+      ITEM: { type: 'text', default: 'thing', primitive: 10 },
+      LIST: { type: 'dropdown', source: 'lists', default: 'list' },
+    },
+  },
+  data_lengthoflist: {
+    cat: 'lists', shape: 'reporter', text: 'length of {LIST}', inline: true,
+    inputs: { LIST: { type: 'dropdown', source: 'lists', default: 'list' } },
+  },
+  data_listcontainsitem: {
+    cat: 'lists', shape: 'boolean', text: '{LIST} contains {ITEM}?', inline: true,
+    inputs: {
+      LIST: { type: 'dropdown', source: 'lists', default: 'list' },
+      ITEM: { type: 'text', default: 'thing', primitive: 10 },
+    },
+  },
+
+  // ---------------------------------------------------------------- pen
+  pen_clear: { cat: 'pen', shape: 'stack', text: 'erase all' },
+  pen_penDown: { cat: 'pen', shape: 'stack', text: 'pen down' },
+  pen_penUp: { cat: 'pen', shape: 'stack', text: 'pen up' },
+  pen_stamp: { cat: 'pen', shape: 'stack', text: 'stamp' },
+  pen_setPenColorToColor: {
+    cat: 'pen', shape: 'stack', text: 'set pen color to {COLOR}',
+    inputs: { COLOR: { type: 'color', default: '#4c97ff' } },
+  },
+  pen_setPenSizeTo: {
+    cat: 'pen', shape: 'stack', text: 'set pen size to {SIZE}',
+    inputs: { SIZE: { type: 'number', default: 4, primitive: 4 } },
+  },
+
+  // ------------------------------------------------------- custom blocks
+  procedures_definition: {
+    cat: 'control', shape: 'hat', text: 'define {NAME}',
+    inputs: { NAME: { type: 'text', default: 'my block', primitive: 10 } },
+  },
+  procedures_call: {
+    cat: 'control', shape: 'stack', text: 'call {NAME}',
+    inputs: { NAME: { type: 'dropdown', source: 'procedures', default: 'my block' } },
+  },
+
 };
 
 // Palette order: hats first inside events, loops before conditions, etc.
@@ -362,6 +449,7 @@ export const PALETTE_ORDER = [
   'control_wait', 'control_repeat', 'control_forever', 'control_repeat_until',
   'control_if', 'control_if_else', 'control_wait_until', 'control_stop',
   'control_create_clone_of', 'control_start_as_clone', 'control_delete_this_clone',
+  'procedures_definition', 'procedures_call',
   'sensing_keypressed', 'sensing_touchingobject', 'sensing_mousedown',
   'sensing_mousex', 'sensing_mousey', 'sensing_distanceto',
   'sensing_timer', 'sensing_resettimer',
@@ -371,6 +459,10 @@ export const PALETTE_ORDER = [
   'operator_and', 'operator_or', 'operator_not',
   'operator_join', 'operator_letter_of', 'operator_length', 'operator_contains',
   'data_setvariableto', 'data_changevariableby', 'data_variable',
+  'data_addtolist', 'data_deleteoflist', 'data_deletealloflist', 'data_insertatlist',
+  'data_replaceitemoflist', 'data_itemoflist', 'data_itemnumoflist',
+  'data_lengthoflist', 'data_listcontainsitem',
+  'pen_clear', 'pen_penDown', 'pen_penUp', 'pen_stamp', 'pen_setPenColorToColor', 'pen_setPenSizeTo',
 ];
 
 export function defOf(opcode) {
@@ -438,6 +530,7 @@ export function blankProject(name = 'Untitled game') {
       costumes: [{ id: uid('c'), name: 'backdrop1', src: null, kind: 'blank', width: 480, height: 360 }],
       currentCostume: 0,
       variables: {},
+      lists: {},
     },
     sprites: [],
     createdAt: Date.now(),

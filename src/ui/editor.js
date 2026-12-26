@@ -62,6 +62,14 @@ export class BlockEditor {
         <div class="palette-items"></div>`;
       const list = section.querySelector('.palette-items');
       for (const opcode of items) list.appendChild(this.renderBlock(makeBlock(opcode), { palette: true }));
+      if (category.id === 'variables' || category.id === 'lists') {
+        const actions = document.createElement('div');
+        actions.className = 'palette-add-row';
+        const label = category.id === 'variables' ? 'New variable' : 'New list';
+        const kind = category.id === 'variables' ? 'variable' : 'list';
+        actions.innerHTML = `<button class="palette-add" data-add-${kind}>+ ${label}</button>`;
+        list.appendChild(actions);
+      }
       section.querySelector('.palette-head').addEventListener('click', () => {
         section.classList.toggle('collapsed');
         section.querySelector('.palette-head').setAttribute('aria-expanded', String(!section.classList.contains('collapsed')));
@@ -233,6 +241,24 @@ export class BlockEditor {
       return slot;
     }
 
+    if (spec.type === 'color') {
+      const color = document.createElement('input');
+      color.type = 'color';
+      color.className = 'field color';
+      color.value = value == null || value === '' ? spec.default : String(value);
+      color.disabled = Boolean(options.palette);
+      color.addEventListener('input', () => {
+        block.inputs[name] = color.value;
+        this.changed();
+      });
+      color.addEventListener('pointerdown', (event) => event.stopPropagation());
+      slot.className = 'slot slot-color';
+      slot.dataset.slot = name;
+      slot.dataset.owner = block.id;
+      slot.appendChild(color);
+      return slot;
+    }
+
     const input = document.createElement('input');
     input.className = `field ${spec.type === 'number' ? 'num' : 'text'}`;
     input.value = value == null ? '' : String(value);
@@ -250,6 +276,7 @@ export class BlockEditor {
     input.addEventListener('change', () => {
       block.inputs[name] = input.value;
       this.changed();
+      if (block.opcode === 'procedures_definition' && name === 'NAME') this.renderPalette();
     });
     input.addEventListener('pointerdown', (event) => event.stopPropagation());
     slot.appendChild(input);
@@ -281,6 +308,21 @@ export class BlockEditor {
     if (spec.source === 'sprites') {
       const names = (project ? project.sprites : []).map((s) => s.name);
       return ['myself', ...names];
+    }
+    if (spec.source === 'lists') {
+      const names = Object.keys((project && project.stage && project.stage.lists) || {});
+      return names.length ? names : ['list'];
+    }
+    if (spec.source === 'procedures') {
+      const names = [];
+      for (const script of (sprite && sprite.scripts) || []) {
+        const first = script[0];
+        if (first && first.opcode === 'procedures_definition') {
+          const name = String(first.inputs && first.inputs.NAME || '').trim();
+          if (name) names.push(name);
+        }
+      }
+      return names.length ? names : ['my block'];
     }
     if (spec.source === 'backdrops') {
       const stage = project && project.stage;
