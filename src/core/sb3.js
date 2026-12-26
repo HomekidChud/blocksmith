@@ -323,15 +323,33 @@ class BlockWriter {
         record.fields.VARIABLE = [String(value), varId];
         continue;
       }
-      if (spec.type === 'dropdown' && isFieldMenu(block.opcode, name)) {
-        record.fields[fieldName(block.opcode, name)] = [normaliseMenu(value, spec), null];
+      if ((block.opcode === 'event_broadcast' || block.opcode === 'event_broadcastandwait') && name === 'MESSAGE') {
+        record.inputs.BROADCAST_INPUT = [1, this.menuShadow(block.opcode, name, value, id)];
+        continue;
+      }
+      if (isFieldMenu(block.opcode, name)) {
+        const field = fieldName(block.opcode, name);
+        const raw = normaliseMenu(value, spec);
+        const fieldValue = field === 'BROADCAST_OPTION'
+          ? [String(raw), md5(`msg:${raw}`).slice(0, 20)]
+          : [raw, null];
+        record.fields[field] = fieldValue;
         continue;
       }
       if (spec.type === 'dropdown') {
-        record.inputs[name] = [1, this.menuShadow(block.opcode, name, value, id)];
+        record.inputs[inputName(block.opcode, name)] = [1, this.menuShadow(block.opcode, name, value, id)];
         continue;
       }
-      record.inputs[name] = this.inputValue(value, spec, id);
+      record.inputs[inputName(block.opcode, name)] = this.inputValue(value, spec, id);
+    }
+
+    if (block.opcode === 'control_stop') {
+      const stopOption = String(block.inputs && block.inputs.OPTION || 'all');
+      record.mutation = {
+        tagName: 'mutation',
+        children: [],
+        hasnext: stopOption === 'other scripts in sprite' ? 'true' : 'false',
+      };
     }
 
     for (const [subName, subBlocks] of Object.entries(block.substacks || {})) {
@@ -364,12 +382,15 @@ class BlockWriter {
     if (!menu) {
       return this.literalShadow(value, parentId);
     }
+    const fieldValue = menu.field === 'BROADCAST_OPTION'
+      ? [String(value), md5(`msg:${value}`).slice(0, 20)]
+      : [value, null];
     this.blocks[id] = {
       opcode: menu.opcode,
       next: null,
       parent: parentId,
       inputs: {},
-      fields: { [menu.field]: [value, null] },
+      fields: { [menu.field]: fieldValue },
       shadow: true,
       topLevel: false,
     };
@@ -407,11 +428,28 @@ function primitiveFor(spec, value) {
 // Scratch stores a few dropdowns as plain fields rather than menu blocks.
 function isFieldMenu(opcode, name) {
   if (opcode === 'event_whenkeypressed' && name === 'KEY') return true;
+  if (opcode === 'event_whenbroadcastreceived' && name === 'MESSAGE') return true;
+  if (opcode === 'looks_gotofrontback' && name === 'LAYER') return true;
+  if (opcode === 'control_stop' && name === 'OPTION') return true;
+  if (opcode === 'operator_mathop' && name === 'FUNCTION') return true;
   return false;
 }
 
 function fieldName(opcode, name) {
   if (opcode === 'event_whenkeypressed') return 'KEY_OPTION';
+  if (opcode === 'event_whenbroadcastreceived') return 'BROADCAST_OPTION';
+  if (opcode === 'looks_gotofrontback') return 'FRONT_BACK';
+  if (opcode === 'control_stop') return 'STOP_OPTION';
+  if (opcode === 'operator_mathop') return 'OPERATOR';
+  return name;
+}
+
+// Model input names are friendly; Scratch's JSON uses its own names.
+function inputName(opcode, name) {
+  if (opcode === 'sensing_keypressed' && name === 'KEY') return 'KEY_OPTION';
+  if (opcode === 'sensing_touchingobject' && name === 'TARGET') return 'TOUCHINGOBJECTMENU';
+  if (opcode === 'sensing_distanceto' && name === 'TARGET') return 'DISTANCETOMENU';
+  if (opcode === 'control_create_clone_of' && name === 'CLONE') return 'CLONE_OPTION';
   return name;
 }
 
@@ -424,6 +462,11 @@ const MENU_SHADOWS = {
   'looks_switchcostumeto:COSTUME': { opcode: 'looks_costume', field: 'COSTUME' },
   'sensing_touchingobject:TARGET': { opcode: 'sensing_touchingobjectmenu', field: 'TOUCHINGOBJECTMENU' },
   'sensing_keypressed:KEY': { opcode: 'sensing_keyoptions', field: 'KEY_OPTION' },
+  'looks_switchbackdropto:BACKDROP': { opcode: 'looks_backdrops', field: 'BACKDROP' },
+  'control_create_clone_of:CLONE': { opcode: 'control_create_clone_of_menu', field: 'CLONE_OPTION' },
+  'sensing_distanceto:TARGET': { opcode: 'sensing_distancetomenu', field: 'DISTANCETOMENU' },
+  'event_broadcast:MESSAGE': { opcode: 'event_broadcast_menu', field: 'BROADCAST_OPTION', broadcast: true },
+  'event_broadcastandwait:MESSAGE': { opcode: 'event_broadcast_menu', field: 'BROADCAST_OPTION', broadcast: true },
 };
 
 async function targetJson(project, sprite, layerOrder, assets, variableIds) {
@@ -448,6 +491,7 @@ async function targetJson(project, sprite, layerOrder, assets, variableIds) {
       const id = variableIds[name];
       target.variables[id] = [name, value];
     }
+    target.broadcasts = collectBroadcasts(project);
     target.tempo = 60;
     target.videoTransparency = 50;
     target.videoState = 'on';
@@ -470,6 +514,26 @@ async function targetJson(project, sprite, layerOrder, assets, variableIds) {
     writer.writeScript(script, 48 + (index % 3) * 340, 48 + Math.floor(index / 3) * 220);
   });
   return target;
+}
+
+/** Every broadcast message needs a shared id in the stage's broadcasts map. */
+function collectBroadcasts(project) {
+  const found = {};
+  const visit = (block) => {
+    if (!block || !block.opcode) return;
+    if (block.opcode === 'event_broadcast' || block.opcode === 'event_broadcastandwait' ||
+        block.opcode === 'event_whenbroadcastreceived') {
+      const message = block.inputs && block.inputs.MESSAGE;
+      if (typeof message === 'string' && message) {
+        found[md5(`msg:${message}`).slice(0, 20)] = message;
+      }
+    }
+  };
+  for (const sprite of project.sprites || []) {
+    for (const script of sprite.scripts || []) walkBlocks(script, visit);
+  }
+  for (const script of (project.stage && project.stage.scripts) || []) walkBlocks(script, visit);
+  return found;
 }
 
 function collectVariableIds(project) {

@@ -3,7 +3,7 @@
 
 import { ART_KINDS, artCostume, backdropCostume, costumeForName } from '../core/costumes.js';
 import { Runtime } from '../core/runtime.js';
-import { blankProject, makeSprite, spriteStats, uid } from '../core/model.js';
+import { blankProject, makeSprite, spriteStats, uid, walkBlocks } from '../core/model.js';
 import { buildSb3, buildSprite3, download, exportSummary, safeName } from '../core/sb3.js';
 import { deleteProject, listProjects, loadProject, saveProject, storageUsage } from '../core/account.js';
 import { BlockEditor } from './editor.js';
@@ -14,6 +14,18 @@ import { startTour } from './tutorial.js';
 import { escapeHtml } from './util.js';
 
 const LAST_PROJECT = 'blocksmith.last.v1';
+
+/** Does this project need arrow keys? If so a phone gets the on-screen pad. */
+function usesKeyboard(project) {
+  let found = false;
+  const visit = (block) => {
+    if (block.opcode === 'event_whenkeypressed' || block.opcode === 'sensing_keypressed') found = true;
+  };
+  for (const sprite of project.sprites || []) {
+    for (const script of sprite.scripts || []) walkBlocks(script, visit);
+  }
+  return found;
+}
 
 function starterProject(name = 'Untitled game') {
   const project = blankProject(name);
@@ -63,6 +75,7 @@ export class Studio {
 
     this.bindChrome();
     this.bindStage();
+    this.bindMobile();
     this.refreshAll();
     if (this.user && !this.user.guest) this.save();
     this.showWelcomeToast();
@@ -372,7 +385,9 @@ export class Studio {
 
   async run() {
     await this.runtime.prepare(this.project);
+    this.keyboardProject = usesKeyboard(this.project);
     this.runtime.greenFlag();
+    if (this.mobileQuery.matches) this.setMobileTab('stage');
   }
 
   stop() {
@@ -382,6 +397,63 @@ export class Studio {
   showRunState(running) {
     document.getElementById('stage-status').textContent = running ? 'running' : 'stopped';
     document.getElementById('stage-run').classList.toggle('active', running);
+    const pad = document.getElementById('touch-pad');
+    if (pad) pad.hidden = !(running && this.keyboardProject);
+  }
+
+  // ------------------------------------------------------------------ mobile
+  bindMobile() {
+    this.mobileQuery = window.matchMedia('(max-width: 1024px)');
+    const studio = document.getElementById('studio');
+    studio.dataset.mobileTab = 'code';
+
+    document.querySelectorAll('[data-mobile-tab]').forEach((button) => {
+      button.addEventListener('click', () => this.setMobileTab(button.dataset.mobileTab));
+    });
+
+    const blocksButton = document.getElementById('mobile-blocks');
+    const scrim = document.getElementById('palette-scrim');
+    const setPalette = (open) => {
+      studio.classList.toggle('palette-open', open);
+      scrim.hidden = !open;
+      blocksButton.setAttribute('aria-expanded', String(open));
+    };
+    blocksButton.addEventListener('click', () => setPalette(!studio.classList.contains('palette-open')));
+    scrim.addEventListener('click', () => setPalette(false));
+    this.closePaletteDrawer = () => setPalette(false);
+
+    // Add-from-palette on a phone: tap a block, the drawer steps aside.
+    document.getElementById('palette').addEventListener('click', (event) => {
+      if (!this.mobileQuery.matches) return;
+      if (!event.target.closest('.block')) return;
+      if (event.target.closest('select, input, .palette-head')) return;
+      window.setTimeout(() => setPalette(false), 160);
+    });
+
+    const pad = document.getElementById('touch-pad');
+    const release = (button) => this.runtime.setVirtualKey(button.dataset.key, false);
+    pad.querySelectorAll('.pad-key').forEach((button) => {
+      button.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        this.runtime.setVirtualKey(button.dataset.key, true);
+      });
+      button.addEventListener('pointerup', () => release(button));
+      button.addEventListener('pointercancel', () => release(button));
+      button.addEventListener('lostpointercapture', () => release(button));
+      button.addEventListener('contextmenu', (event) => event.preventDefault());
+    });
+  }
+
+  setMobileTab(tab) {
+    const studio = document.getElementById('studio');
+    studio.dataset.mobileTab = tab;
+    document.querySelectorAll('[data-mobile-tab]').forEach((button) => {
+      const active = button.dataset.mobileTab === tab;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    if (tab === 'stage') this.runtime.draw();
   }
 
   // ------------------------------------------------------------------- chrome

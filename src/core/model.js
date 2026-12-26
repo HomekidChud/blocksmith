@@ -237,21 +237,139 @@ export const BLOCK_DEFS = {
     cat: 'variables', shape: 'reporter', text: '{VARIABLE}',
     inputs: { VARIABLE: { type: 'dropdown', source: 'variables', default: 'score' } },
   },
+  // ------------------------------------------------------ more events
+  event_whenbroadcastreceived: {
+    cat: 'events', shape: 'hat', text: 'when I receive {MESSAGE}',
+    inputs: { MESSAGE: { type: 'text', default: 'start', primitive: 10 } },
+  },
+  event_broadcast: {
+    cat: 'events', shape: 'stack', text: 'broadcast {MESSAGE}',
+    inputs: { MESSAGE: { type: 'text', default: 'start', primitive: 10 } },
+  },
+  event_broadcastandwait: {
+    cat: 'events', shape: 'stack', text: 'broadcast {MESSAGE} and wait',
+    inputs: { MESSAGE: { type: 'text', default: 'start', primitive: 10 } },
+  },
+
+  // ------------------------------------------------------ more motion
+  motion_glidesecstoxy: {
+    cat: 'motion', shape: 'stack', text: 'glide {SECS} secs to x: {X} y: {Y}',
+    inputs: {
+      SECS: { type: 'number', default: 1, primitive: 5 },
+      X: { type: 'number', default: 0, primitive: 4 },
+      Y: { type: 'number', default: 0, primitive: 4 },
+    },
+  },
+
+  // ------------------------------------------------------ more looks
+  looks_switchbackdropto: {
+    cat: 'looks', shape: 'stack', text: 'switch backdrop to {BACKDROP}',
+    inputs: { BACKDROP: { type: 'dropdown', source: 'backdrops', default: 'backdrop1' } },
+  },
+  looks_nextbackdrop: { cat: 'looks', shape: 'stack', text: 'next backdrop' },
+  looks_gotofrontback: {
+    cat: 'looks', shape: 'stack', text: 'go to {LAYER} layer',
+    inputs: { LAYER: { type: 'dropdown', choices: ['front', 'back'], default: 'front' } },
+  },
+
+  // ------------------------------------------------------ more control
+  control_repeat_until: {
+    cat: 'control', shape: 'c', text: 'repeat until {CONDITION}',
+    inputs: { CONDITION: { type: 'boolean' } },
+    subs: ['SUBSTACK'],
+  },
+  control_wait_until: {
+    cat: 'control', shape: 'stack', text: 'wait until {CONDITION}',
+    inputs: { CONDITION: { type: 'boolean' } },
+  },
+  control_stop: {
+    cat: 'control', shape: 'cap', text: 'stop {OPTION}',
+    inputs: { OPTION: { type: 'dropdown', choices: ['all', 'this script', 'other scripts in sprite'], default: 'all' } },
+  },
+  control_create_clone_of: {
+    cat: 'control', shape: 'stack', text: 'create clone of {CLONE}',
+    inputs: { CLONE: { type: 'dropdown', source: 'sprites', default: 'myself' } },
+  },
+  control_start_as_clone: { cat: 'control', shape: 'hat', text: 'when I start as a clone' },
+  control_delete_this_clone: { cat: 'control', shape: 'cap', text: 'delete this clone' },
+
+  // ------------------------------------------------------ more sensing
+  sensing_timer: { cat: 'sensing', shape: 'reporter', text: 'timer' },
+  sensing_resettimer: { cat: 'sensing', shape: 'stack', text: 'reset timer' },
+  sensing_mousedown: { cat: 'sensing', shape: 'boolean', text: 'mouse down?' },
+  sensing_distanceto: {
+    cat: 'sensing', shape: 'reporter', text: 'distance to {TARGET}',
+    inputs: { TARGET: { type: 'dropdown', source: 'distance', default: 'mouse-pointer' } },
+  },
+
+  // ------------------------------------------------------ more operators
+  operator_mod: {
+    cat: 'operators', shape: 'reporter', text: '{NUM1} mod {NUM2}', inline: true,
+    inputs: {
+      NUM1: { type: 'number', default: '', primitive: 4 },
+      NUM2: { type: 'number', default: '', primitive: 4 },
+    },
+  },
+  operator_round: {
+    cat: 'operators', shape: 'reporter', text: 'round {NUM}', inline: true,
+    inputs: { NUM: { type: 'number', default: '', primitive: 4 } },
+  },
+  operator_mathop: {
+    cat: 'operators', shape: 'reporter', text: '{FUNCTION} of {NUM}', inline: true,
+    inputs: {
+      FUNCTION: { type: 'dropdown', choices: ['abs', 'floor', 'ceiling', 'sqrt', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'ln', 'log', 'e ^', '10 ^'], default: 'abs' },
+      NUM: { type: 'number', default: '', primitive: 4 },
+    },
+  },
+  operator_join: {
+    cat: 'operators', shape: 'reporter', text: 'join {STRING1} {STRING2}', inline: true,
+    inputs: {
+      STRING1: { type: 'text', default: 'apple ', primitive: 10 },
+      STRING2: { type: 'text', default: 'banana', primitive: 10 },
+    },
+  },
+  operator_letter_of: {
+    cat: 'operators', shape: 'reporter', text: 'letter {LETTER} of {STRING}', inline: true,
+    inputs: {
+      LETTER: { type: 'number', default: 1, primitive: 4 },
+      STRING: { type: 'text', default: 'world', primitive: 10 },
+    },
+  },
+  operator_length: {
+    cat: 'operators', shape: 'reporter', text: 'length of {STRING}', inline: true,
+    inputs: { STRING: { type: 'text', default: 'world', primitive: 10 } },
+  },
+  operator_contains: {
+    cat: 'operators', shape: 'boolean', text: '{STRING1} contains {STRING2}?', inline: true,
+    inputs: {
+      STRING1: { type: 'text', default: 'apple', primitive: 10 },
+      STRING2: { type: 'text', default: 'a', primitive: 10 },
+    },
+  },
+
 };
 
 // Palette order: hats first inside events, loops before conditions, etc.
 export const PALETTE_ORDER = [
   'event_whenflagclicked', 'event_whenkeypressed', 'event_whenthisspriteclicked',
+  'event_whenbroadcastreceived', 'event_broadcast', 'event_broadcastandwait',
   'motion_movesteps', 'motion_turnright', 'motion_turnleft', 'motion_gotoxy',
-  'motion_changexby', 'motion_changeyby', 'motion_setx', 'motion_sety',
+  'motion_glidesecstoxy', 'motion_changexby', 'motion_changeyby', 'motion_setx', 'motion_sety',
   'motion_pointindirection', 'motion_ifonedgebounce', 'motion_xposition', 'motion_yposition',
   'looks_say', 'looks_sayforsecs', 'looks_switchcostumeto', 'looks_nextcostume',
+  'looks_switchbackdropto', 'looks_nextbackdrop', 'looks_gotofrontback',
   'looks_show', 'looks_hide', 'looks_setsizeto', 'looks_changesizeby',
-  'control_wait', 'control_repeat', 'control_forever', 'control_if', 'control_if_else',
-  'sensing_keypressed', 'sensing_touchingobject', 'sensing_mousex', 'sensing_mousey',
+  'control_wait', 'control_repeat', 'control_forever', 'control_repeat_until',
+  'control_if', 'control_if_else', 'control_wait_until', 'control_stop',
+  'control_create_clone_of', 'control_start_as_clone', 'control_delete_this_clone',
+  'sensing_keypressed', 'sensing_touchingobject', 'sensing_mousedown',
+  'sensing_mousex', 'sensing_mousey', 'sensing_distanceto',
+  'sensing_timer', 'sensing_resettimer',
   'operator_add', 'operator_subtract', 'operator_multiply', 'operator_divide',
-  'operator_random', 'operator_lt', 'operator_gt', 'operator_equals',
+  'operator_random', 'operator_mod', 'operator_round', 'operator_mathop',
+  'operator_lt', 'operator_gt', 'operator_equals',
   'operator_and', 'operator_or', 'operator_not',
+  'operator_join', 'operator_letter_of', 'operator_length', 'operator_contains',
   'data_setvariableto', 'data_changevariableby', 'data_variable',
 ];
 

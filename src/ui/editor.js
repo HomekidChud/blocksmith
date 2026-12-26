@@ -274,6 +274,20 @@ export class BlockEditor {
       const names = (project ? project.sprites : []).filter((s) => s !== sprite).map((s) => s.name);
       return ['mouse-pointer', 'edge', ...names];
     }
+    if (spec.source === 'distance') {
+      const names = (project ? project.sprites : []).filter((s) => s !== sprite).map((s) => s.name);
+      return ['mouse-pointer', ...names];
+    }
+    if (spec.source === 'sprites') {
+      const names = (project ? project.sprites : []).map((s) => s.name);
+      return ['myself', ...names];
+    }
+    if (spec.source === 'backdrops') {
+      const stage = project && project.stage;
+      const names = (stage && stage.costumes || []).map((c) => c.name);
+      return names.length ? names : ['backdrop1'];
+    }
+    if (spec.choices) return spec.choices;
     return ['option'];
   }
 

@@ -94,10 +94,10 @@
       </div>
       <button class="btn ghost" id="btn-keys">API keys</button>
       <button class="btn ghost" id="btn-tour">
-        <span aria-hidden="true">▶</span> Tutorial
+        <span aria-hidden="true">▶</span> <span class="btn-label">Tutorial</span>
       </button>
       <button class="btn primary" id="btn-ai">
-        <span aria-hidden="true">✦</span> AI builder
+        <span aria-hidden="true">✦</span> <span class="btn-label">AI builder</span>
       </button>
       <div class="menu-wrap account-wrap">
         <button class="avatar-btn" id="btn-account" aria-expanded="false">
@@ -119,7 +119,14 @@
     </div>
   </header>
 
+  <nav class="mobile-tabs" aria-label="Studio views">
+    <button class="mobile-tab active" data-mobile-tab="code" aria-pressed="true">Code</button>
+    <button class="mobile-tab" data-mobile-tab="stage" aria-pressed="false">Stage</button>
+    <button class="mobile-tab blocks-tab" id="mobile-blocks" aria-expanded="false">Blocks</button>
+  </nav>
+
   <main class="layout">
+    <div class="palette-scrim" id="palette-scrim" hidden></div>
     <aside class="panel palette-panel">
       <div class="panel-head">
         <h2>Blocks</h2>
@@ -167,6 +174,13 @@
       <div class="stage-wrap">
         <canvas id="stage" width="480" height="360"></canvas>
         <div class="stage-glow" aria-hidden="true"></div>
+        <div class="touch-pad" id="touch-pad" hidden aria-label="Game controls">
+          <button class="pad-key up" data-key="ArrowUp" aria-label="Up">▲</button>
+          <button class="pad-key left" data-key="ArrowLeft" aria-label="Left">◀</button>
+          <button class="pad-key down" data-key="ArrowDown" aria-label="Down">▼</button>
+          <button class="pad-key right" data-key="ArrowRight" aria-label="Right">▶</button>
+          <button class="pad-key jump" data-key=" " aria-label="Jump">Jump</button>
+        </div>
       </div>
       <div class="sprite-pane">
         <div class="sprite-pane-head"><span>Sprites</span><span class="sprite-count" id="sprite-count">0</span></div>

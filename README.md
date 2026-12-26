@@ -32,17 +32,30 @@ Any static host works (GitHub Pages, Netlify, nginx, S3). No build step.
 - **AI builder** — pick Anthropic, OpenAI, Google or OpenRouter, paste a key, describe a game.
   The model returns a JSON game spec that is validated block by block before it touches the
   project. "Build instantly" uses the built-in templates with no key at all.
-- **Block editor** — drag blocks from the palette, nest C-blocks, drop reporters into slots,
-  dropdowns for keys, costumes and sprites.
+- **Block editor** — 70 Scratch blocks across motion, looks, events, control, sensing,
+  operators and variables. Drag from the palette, nest C-blocks, drop reporters into slots,
+  and use dropdowns for keys, costumes, backdrops, sprites and maths functions.
+- **Game-ready blocks** — clones (`create clone of`, `when I start as a clone`, `delete this
+  clone`), broadcasts, `repeat until`, `wait until`, `stop`, a timer, `distance to`, `glide`,
+  backdrop switching, front/back layers, mouse-down sensing, and the mod/round/maths and
+  join/letter/length/contains operators. That is enough for scrolling platformers, shooters,
+  clickers and multi-sprite games without leaving the studio.
 - **Stage** — 480×360 Scratch coordinate stage with a 30 fps runtime, keyboard and mouse
-  sensing, collisions, speech bubbles and variable monitors.
+  sensing, collisions (sprites, edge and mouse pointer), clones, speech bubbles and variable
+  monitors.
+- **Phone and tablet studio** — a Code/Stage tab layout for screens up to 1024px, a slide-up
+  block drawer, larger touch targets, a horizontally scrolling sprite strip, landscape
+  fitting, and an on-screen pad that feeds the same key state as a keyboard when a project
+  listens for keys. Scratch itself is built for desktop, so this is a deliberately different
+  mobile design rather than a shrunken copy.
 - **Paint editor** — brush, eraser, line, rectangle, ellipse, flood fill, undo/redo, starter
   art and PNG download. Used for both costumes and backdrops.
 - **Guided tour** — twelve steps with a spotlight, an arrow and Back/Next. Blocks fly from the
   palette into the workspace, the paint editor opens at the drawing steps, and the last step
   points at the Scratch export.
 - **Export** — `.sb3` projects, single-sprite `.sprite3` files and stage PNGs. Costumes are
-  packed as PNG assets with matching MD5 filenames and Scratch-native block JSON.
+  packed as PNG assets with matching MD5 filenames and Scratch-native block JSON, including
+  menu shadows, broadcast ids and the `control_stop` mutation.
 
 ## Where to get an API key
 

@@ -18,6 +18,9 @@ const KEY_NAMES = {
 
 const imageCache = new Map();
 
+/** Thrown to unwind a script that hit a "stop" block. */
+class StopScript extends Error {}
+
 function loadImage(src) {
   if (!src) return Promise.resolve(null);
   if (imageCache.has(src)) return imageCache.get(src);
@@ -71,8 +74,11 @@ export class Runtime {
     this.running = false;
     this.keys = new Set();
     this.mouse = { x: 0, y: 0, inside: false };
+    this.mouseDown = false;
     this.images = new Map();
     this.bubbles = new Map();
+    this.clones = [];
+    this.timerStart = performance.now();
     this.scope = null;
     this.raf = 0;
     this.last = 0;
@@ -104,8 +110,12 @@ export class Runtime {
     this.canvas.addEventListener('pointerleave', () => { this.mouse.inside = false; });
     this.canvas.addEventListener('pointerdown', (e) => {
       track(e.clientX, e.clientY);
+      this.mouseDown = true;
       if (this.project) this.clickAt(this.mouse.x, this.mouse.y);
     });
+    const release = () => { this.mouseDown = false; };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
   }
 
   typing(target) {
@@ -130,6 +140,8 @@ export class Runtime {
     this.project = project;
     this.running = true;
     this.bubbles.clear();
+    this.clones = [];
+    this.timerStart = performance.now();
     for (const name of Object.keys(project.stage.variables)) {
       if (project.stage.variables[name] === '' || project.stage.variables[name] == null) {
         project.stage.variables[name] = 0;
@@ -145,6 +157,7 @@ export class Runtime {
     this.running = false;
     this.threads = [];
     this.bubbles.clear();
+    this.clones = [];
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.draw();
@@ -182,6 +195,76 @@ export class Runtime {
           this.threads.push(new Thread(this, sprite, script));
         }
       }
+    }
+  }
+
+  /** Start every "when I receive" script, on sprites and on clones. */
+  broadcast(message) {
+    const started = [];
+    if (!this.project) return started;
+    const targets = [...this.project.sprites, ...this.clones];
+    for (const target of targets) {
+      for (const script of target.scripts || []) {
+        const first = script[0];
+        if (first && first.opcode === 'event_whenbroadcastreceived' &&
+            String(first.inputs.MESSAGE ?? '') === String(message)) {
+          const thread = new Thread(this, target, script);
+          this.threads.push(thread);
+          started.push(thread);
+        }
+      }
+    }
+    return started;
+  }
+
+  /** A clone begins its "when I start as a clone" scripts. */
+  spawnClone(clone) {
+    for (const script of clone.scripts || []) {
+      const first = script[0];
+      if (first && first.opcode === 'control_start_as_clone') {
+        this.threads.push(new Thread(this, clone, script));
+      }
+    }
+  }
+
+  /** Make a runtime copy of a sprite, sharing costumes and scripts. */
+  createClone(source) {
+    if (!source || this.clones.length >= 300) return null;
+    const clone = {
+      isClone: true,
+      name: source.name,
+      sourceName: source.sourceName || source.name,
+      x: source.x,
+      y: source.y,
+      direction: source.direction,
+      size: source.size,
+      visible: source.visible,
+      rotationStyle: source.rotationStyle,
+      currentCostume: source.currentCostume,
+      costumes: source.costumes,
+      scripts: source.scripts,
+      variables: { ...(source.variables || {}) },
+    };
+    this.clones.push(clone);
+    this.spawnClone(clone);
+    return clone;
+  }
+
+  removeClone(clone) {
+    this.clones = this.clones.filter((c) => c !== clone);
+    for (const thread of this.threads) {
+      if (thread.sprite === clone) thread.done = true;
+    }
+  }
+
+  /** Touch controls feed the same key state as a physical keyboard. */
+  setVirtualKey(name, down) {
+    const had = this.keys.has(name);
+    if (down) {
+      this.keys.add(name);
+      if (!had && this.running) this.spawnKey(name);
+    } else {
+      this.keys.delete(name);
     }
   }
 
@@ -265,11 +348,16 @@ export class Runtime {
     if (target === 'edge') {
       return Math.abs(sprite.x) + a.halfW > STAGE_W / 2 || Math.abs(sprite.y) + a.halfH > STAGE_H / 2;
     }
-    const other = this.project.sprites.find((s) => s.name === target);
-    if (!other || other === sprite || !other.visible) return false;
-    const b = this.boxOf(other);
-    if (!b) return false;
-    return Math.abs(a.x - b.x) <= a.halfW + b.halfW && Math.abs(a.y - b.y) <= a.halfH + b.halfH;
+    const others = [...this.project.sprites, ...this.clones]
+      .filter((s) => s !== sprite && s.visible && s.name === target);
+    for (const other of others) {
+      const b = this.boxOf(other);
+      if (!b) continue;
+      if (Math.abs(a.x - b.x) <= a.halfW + b.halfW && Math.abs(a.y - b.y) <= a.halfH + b.halfH) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // --------------------------------------------------------------- drawing
@@ -282,6 +370,7 @@ export class Runtime {
     if (this.project) {
       this.drawBackdrop(ctx);
       for (const sprite of this.project.sprites) this.drawSprite(ctx, sprite);
+      for (const clone of this.clones) this.drawSprite(ctx, clone);
       this.drawBubbles(ctx);
       this.drawMonitors(ctx);
     }
@@ -426,7 +515,14 @@ class Thread {
     this.scope = scope;
     if (now < this.waitUntil) return;
     this.started = true;
-    const result = this.gen.next();
+    let result;
+    try {
+      result = this.gen.next();
+    } catch (error) {
+      if (!(error instanceof StopScript)) console.error(error);
+      this.done = true;
+      return;
+    }
     if (result.done) {
       this.done = true;
       return;
@@ -507,6 +603,21 @@ class Thread {
       case 'motion_pointindirection':
         sprite.direction = wrapDirection(this.number(block.inputs.DIRECTION, scope));
         return;
+      case 'motion_glidesecstoxy': {
+        const secs = Math.max(0, this.number(block.inputs.SECS, scope));
+        const toX = this.number(block.inputs.X, scope);
+        const toY = this.number(block.inputs.Y, scope);
+        const fromX = sprite.x;
+        const fromY = sprite.y;
+        const steps = Math.max(1, Math.round(secs * 30));
+        for (let i = 1; i <= steps; i += 1) {
+          const t = i / steps;
+          sprite.x = fromX + (toX - fromX) * t;
+          sprite.y = fromY + (toY - fromY) * t;
+          if (i < steps) yield 'frame';
+        }
+        return;
+      }
       case 'motion_ifonedgebounce': {
         const box = runtime.boxOf(sprite);
         if (!box) return;
@@ -554,6 +665,29 @@ class Thread {
       case 'looks_changesizeby':
         sprite.size += this.number(block.inputs.SIZE, scope);
         return;
+      case 'looks_switchbackdropto': {
+        const stage = runtime.project.stage;
+        const wanted = String(this.value(block.inputs.BACKDROP, scope));
+        const index = stage.costumes.findIndex((c) => c.name === wanted);
+        if (index >= 0) stage.currentCostume = index;
+        return;
+      }
+      case 'looks_nextbackdrop': {
+        const stage = runtime.project.stage;
+        if (stage.costumes.length) stage.currentCostume = (stage.currentCostume + 1) % stage.costumes.length;
+        return;
+      }
+      case 'looks_gotofrontback': {
+        const layer = String(this.value(block.inputs.LAYER, scope));
+        const list = runtime.project.sprites;
+        const index = list.indexOf(sprite);
+        if (index >= 0) {
+          list.splice(index, 1);
+          if (layer === 'back') list.unshift(sprite);
+          else list.push(sprite);
+        }
+        return;
+      }
       case 'control_wait': {
         const secs = Math.max(0, this.number(block.inputs.DURATION, scope));
         yield { wait: Math.min(secs, 10) };
@@ -587,6 +721,66 @@ class Thread {
         yield* this.execSequence(block.substacks[branch]);
         return;
       }
+      case 'control_repeat_until': {
+        let guard = 0;
+        while (runtime.running && !this.truth(block.inputs.CONDITION, scope) && guard < 100000) {
+          yield* this.execSequence(block.substacks.SUBSTACK);
+          yield 'frame';
+          guard += 1;
+        }
+        return;
+      }
+      case 'control_wait_until': {
+        let guard = 0;
+        while (runtime.running && !this.truth(block.inputs.CONDITION, scope) && guard < 100000) {
+          yield 'frame';
+          guard += 1;
+        }
+        return;
+      }
+      case 'control_stop': {
+        const option = String(this.value(block.inputs.OPTION, scope));
+        if (option === 'all') {
+          runtime.stopAll();
+          throw new StopScript();
+        }
+        if (option === 'other scripts in sprite') {
+          for (const thread of runtime.threads) {
+            if (thread !== this && thread.sprite === sprite) thread.done = true;
+          }
+          return;
+        }
+        throw new StopScript();
+      }
+      case 'control_create_clone_of': {
+        const wanted = String(this.value(block.inputs.CLONE, scope));
+        let source = sprite;
+        if (wanted !== 'myself') source = runtime.project.sprites.find((s) => s.name === wanted);
+        if (source) runtime.createClone(source);
+        return;
+      }
+      case 'control_delete_this_clone': {
+        if (sprite.isClone) {
+          runtime.removeClone(sprite);
+          throw new StopScript();
+        }
+        return;
+      }
+      case 'event_broadcast':
+        runtime.broadcast(this.value(block.inputs.MESSAGE, scope));
+        return;
+      case 'event_broadcastandwait': {
+        const started = runtime.broadcast(this.value(block.inputs.MESSAGE, scope));
+        let guard = 0;
+        while (runtime.running && started.some((t) => !t.done) && guard < 600) {
+          yield 'frame';
+          guard += 1;
+        }
+        return;
+      }
+      case 'sensing_resettimer':
+        runtime.timerStart = performance.now();
+        return;
       case 'data_setvariableto': {
         scope.set(this.value(block.inputs.VARIABLE, scope), this.value(block.inputs.VALUE, scope));
         return;
@@ -648,6 +842,72 @@ class Thread {
         return Math.round(runtime.mouse.y);
       case 'data_variable':
         return scope.get(this.value(block.inputs.VARIABLE, scope));
+      case 'operator_mod': {
+        const divisor = this.number(block.inputs.NUM2, scope);
+        if (divisor === 0) return 0;
+        const remainder = this.number(block.inputs.NUM1, scope) % divisor;
+        return remainder !== 0 && (remainder < 0) !== (divisor < 0) ? remainder + divisor : remainder;
+      }
+      case 'operator_round':
+        return Math.round(this.number(block.inputs.NUM, scope));
+      case 'operator_mathop': {
+        const fn = String(block.inputs.FUNCTION || 'abs');
+        const n = this.number(block.inputs.NUM, scope);
+        const radians = (n * Math.PI) / 180;
+        switch (fn) {
+          case 'floor': return Math.floor(n);
+          case 'ceiling': return Math.ceil(n);
+          case 'sqrt': return Math.sqrt(Math.max(0, n));
+          case 'sin': return Number(Math.sin(radians).toFixed(10));
+          case 'cos': return Number(Math.cos(radians).toFixed(10));
+          case 'tan': return Number(Math.tan(radians).toFixed(10));
+          case 'asin': return (Math.asin(n) * 180) / Math.PI;
+          case 'acos': return (Math.acos(n) * 180) / Math.PI;
+          case 'atan': return (Math.atan(n) * 180) / Math.PI;
+          case 'ln': return Math.log(n);
+          case 'log': return Math.log10(n);
+          case 'e ^': return Math.exp(n);
+          case '10 ^': return 10 ** n;
+          default: return Math.abs(n);
+        }
+      }
+      case 'operator_join':
+        return `${this.value(block.inputs.STRING1, scope)}${this.value(block.inputs.STRING2, scope)}`;
+      case 'operator_letter_of': {
+        const index = Math.floor(this.number(block.inputs.LETTER, scope));
+        const text = String(this.value(block.inputs.STRING, scope));
+        return index >= 1 && index <= text.length ? text[index - 1] : '';
+      }
+      case 'operator_length':
+        return String(this.value(block.inputs.STRING, scope)).length;
+      case 'operator_contains':
+        return String(this.value(block.inputs.STRING1, scope)).toLowerCase()
+          .includes(String(this.value(block.inputs.STRING2, scope)).toLowerCase());
+      case 'sensing_timer':
+        return (performance.now() - runtime.timerStart) / 1000;
+      case 'sensing_mousedown':
+        return Boolean(runtime.mouseDown);
+      case 'sensing_distanceto': {
+        const target = String(block.inputs.TARGET || 'mouse-pointer');
+        const box = runtime.boxOf(sprite);
+        const halfW = box ? box.halfW : 0;
+        const halfH = box ? box.halfH : 0;
+        if (target === 'mouse-pointer') {
+          const dx = runtime.mouse.x - sprite.x;
+          const dy = runtime.mouse.y - sprite.y;
+          return Math.round(Math.sqrt(dx * dx + dy * dy));
+        }
+        const others = [...runtime.project.sprites, ...runtime.clones]
+          .filter((s) => s !== sprite && s.name === target);
+        if (!others.length) return 10000;
+        let best = Infinity;
+        for (const other of others) {
+          const dx = other.x - sprite.x;
+          const dy = other.y - sprite.y;
+          best = Math.min(best, Math.hypot(dx, dy) - (halfW + halfH) / 2);
+        }
+        return Math.round(Math.max(0, best));
+      }
       default:
         return 0;
     }
